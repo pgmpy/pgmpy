@@ -155,8 +155,8 @@ class BaseGradLogPDF:
 
     Examples
     --------
-    >>> from pgmpy.factors import GaussianDistribution
-    >>> from pgmpy.inference.continuous import BaseGradLogPDF
+    >>> from types import SimpleNamespace
+    >>> from pgmpy.sampling.base import BaseGradLogPDF
     >>> import numpy as np
     >>> class GradLogGaussian(BaseGradLogPDF):
     ...     def __init__(self, position, model):
@@ -164,17 +164,17 @@ class BaseGradLogPDF:
     ...         self.grad_log, self.log_pdf = self._get_gradient_log_pdf()
     ...
     ...     def _get_gradient_log_pdf(self):
-    ...         sub_vec = self.position - self.model.mean.flatten()
+    ...         sub_vec = self.variable_assignments - self.model.mean.flatten()
     ...         grad = -np.dot(self.model.precision_matrix, sub_vec)
     ...         log_pdf = 0.5 * float(np.dot(sub_vec, grad))
     ...         return grad, log_pdf
     ...
     >>> mean = np.array([1, 1])
     >>> covariance = np.array([[1, 0.2], [0.2, 7]])
-    >>> model = GaussianDistribution(["x", "y"], mean, covariance)
+    >>> model = SimpleNamespace(variables=["x", "y"], mean=mean, precision_matrix=np.linalg.inv(covariance))
     >>> dist_param = np.array([0.1, 0.9])
     >>> grad_logp, logp = GradLogGaussian(dist_param, model).get_gradient_log_pdf()
-    >>> logp
+    >>> float(logp)
     -0.4054597701149426
     >>> grad_logp
     array([ 0.90229885, -0.01149425])
@@ -212,17 +212,17 @@ class BaseGradLogPDF:
         Example
         --------
         >>> # Using implementation of GradLogPDFGaussian
+        >>> from types import SimpleNamespace
         >>> from pgmpy.sampling.base import GradLogPDFGaussian
-        >>> from pgmpy.factors.continuous import GaussianDistribution
         >>> import numpy as np
         >>> mean = np.array([1, 1])
         >>> covariance = np.array([[1, -5], [-5, 2]])
-        >>> model = GaussianDistribution(["x", "y"], mean, covariance)
+        >>> model = SimpleNamespace(variables=["x", "y"], mean=mean, precision_matrix=np.linalg.inv(covariance))
         >>> dist_param = np.array([0.6, 0.8])
         >>> grad_logp, logp = GradLogPDFGaussian(
         ...     dist_param, model
         ... ).get_gradient_log_pdf()
-        >>> logp
+        >>> float(logp)
         0.025217391304347823
         >>> grad_logp
         array([-0.07826087, -0.09565217])
@@ -245,16 +245,16 @@ class GradLogPDFGaussian(BaseGradLogPDF):
 
     Example
     -------
-    >>> from pgmpy.sampling import GradLogPDFGaussian
-    >>> from pgmpy.factors.continuous import GaussianDistribution
+    >>> from types import SimpleNamespace
+    >>> from pgmpy.sampling.base import GradLogPDFGaussian
     >>> import numpy as np
     >>> mean = np.array([3, 4])
     >>> covariance = np.array([[5, 4], [4, 5]])
-    >>> model = GaussianDistribution(["x", "y"], mean, covariance)
+    >>> model = SimpleNamespace(variables=["x", "y"], mean=mean, precision_matrix=np.linalg.inv(covariance))
     >>> dist_param = np.array([12, 21])
     >>> grad_logp, logp = GradLogPDFGaussian(dist_param, model).get_gradient_log_pdf()
-    >>> logp
-    -34.777777777777771
+    >>> float(logp)
+    -34.77777777777777
     >>> grad_logp
     array([ 2.55555556, -5.44444444])
     """
@@ -304,9 +304,11 @@ class BaseSimulateHamiltonianDynamics:
 
     Examples
     --------
-    >>> from pgmpy.sampling import BaseSimulateHamiltonianDynamics
-    >>> from pgmpy.factors.continuous import GaussianDistribution
-    >>> from pgmpy.sampling import GradLogPDFGaussian
+    >>> from types import SimpleNamespace
+    >>> from pgmpy.sampling.base import (
+    ...     BaseSimulateHamiltonianDynamics,
+    ...     GradLogPDFGaussian,
+    ... )
     >>> import numpy as np
     >>> # Class should initialize self.new_position, self.new_momentum and self.new_grad_logp
     >>> # self.new_grad_logp represents gradient log at new proposed value of position
@@ -345,16 +347,16 @@ class BaseSimulateHamiltonianDynamics:
     >>> momentum = np.array([0, 0])
     >>> mean = np.array([0, 0])
     >>> covariance = np.eye(2)
-    >>> model = GaussianDistribution(["x", "y"], mean, covariance)
+    >>> model = SimpleNamespace(variables=["x", "y"], mean=mean, precision_matrix=np.linalg.inv(covariance))
     >>> new_pos, new_momentum, new_grad = ModifiedEuler(
     ...     model, pos, momentum, 0.25, GradLogPDFGaussian
     ... ).get_proposed_values()
     >>> new_pos
-    array([0.9375, 1.875])
+    array([0.9375, 1.875 ])
     >>> new_momentum
-    array([-0.25, -0.5])
+    array([-0.25, -0.5 ])
     >>> new_grad
-    array([-0.9375, -1.875])
+    array([-0.9375, -1.875 ])
     """
 
     def __init__(self, model, position, momentum, stepsize, grad_log_pdf, grad_log_position=None):
@@ -403,24 +405,24 @@ class BaseSimulateHamiltonianDynamics:
         Example
         -------
         >>> # Using implementation of ModifiedEuler
-        >>> from pgmpy.inference.continuous import (
+        >>> from types import SimpleNamespace
+        >>> from pgmpy.sampling.base import (
         ...     ModifiedEuler,
         ...     GradLogPDFGaussian as GLPG,
         ... )
-        >>> from pgmpy.factors import GaussianDistribution
         >>> import numpy as np
         >>> pos = np.array([3, 4])
         >>> momentum = np.array([1, 1])
         >>> mean = np.array([-1, 1])
         >>> covariance = 3 * np.eye(2)
-        >>> model = GaussianDistribution(["x", "y"], mean, covariance)
+        >>> model = SimpleNamespace(variables=["x", "y"], mean=mean, precision_matrix=np.linalg.inv(covariance))
         >>> new_pos, new_momentum, new_grad = ModifiedEuler(
         ...     model, pos, momentum, 0.70, GLPG
         ... ).get_proposed_values()
         >>> new_pos
-        array([ 3.04666667,  4.21      ])
+        array([3.04666667, 4.21      ])
         >>> new_momentum
-        array([ 0.06666667,  0.3       ])
+        array([0.06666667, 0.3       ])
         >>> new_grad
         array([-1.34888889, -1.07      ])
         """
@@ -456,14 +458,14 @@ class LeapFrog(BaseSimulateHamiltonianDynamics):
 
     Example
     --------
-    >>> from pgmpy.factors.continuous import GaussianDistribution
-    >>> from pgmpy.sampling import LeapFrog, GradLogPDFGaussian as GLPG
+    >>> from types import SimpleNamespace
+    >>> from pgmpy.sampling.base import LeapFrog, GradLogPDFGaussian as GLPG
     >>> import numpy as np
     >>> pos = np.array([2, 1])
     >>> momentum = np.array([7, 7])
     >>> mean = np.array([-5, 5])
     >>> covariance = np.array([[1, 2], [2, 1]])
-    >>> model = GaussianDistribution(["x", "y"], mean, covariance)
+    >>> model = SimpleNamespace(variables=["x", "y"], mean=mean, precision_matrix=np.linalg.inv(covariance))
     >>> new_pos, new_momentum, new_grad = LeapFrog(
     ...     model, pos, momentum, 4.0, GLPG
     ... ).get_proposed_values()
@@ -533,23 +535,23 @@ class ModifiedEuler(BaseSimulateHamiltonianDynamics):
 
     Example
     --------
-    >>> from pgmpy.factors.continuous import GaussianDistribution
-    >>> from pgmpy.sampling import GradLogPDFGaussian, ModifiedEuler
+    >>> from types import SimpleNamespace
+    >>> from pgmpy.sampling.base import GradLogPDFGaussian, ModifiedEuler
     >>> import numpy as np
     >>> pos = np.array([2, 1])
     >>> momentum = np.array([1, 1])
     >>> mean = np.array([0, 0])
     >>> covariance = np.eye(2)
-    >>> model = GaussianDistribution(["x", "y"], mean, covariance)
+    >>> model = SimpleNamespace(variables=["x", "y"], mean=mean, precision_matrix=np.linalg.inv(covariance))
     >>> new_pos, new_momentum, new_grad = ModifiedEuler(
     ...     model, pos, momentum, 0.25, GradLogPDFGaussian
     ... ).get_proposed_values()
     >>> new_pos
-    array([2.125, 1.1875])
+    array([2.125 , 1.1875])
     >>> new_momentum
-    array([0.5, 0.75])
+    array([0.5 , 0.75])
     >>> new_grad
-    array([-2.125, -1.1875])
+    array([-2.125 , -1.1875])
     """
 
     def __init__(self, model, position, momentum, stepsize, grad_log_pdf, grad_log_position=None):
