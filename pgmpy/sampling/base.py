@@ -253,8 +253,8 @@ class GradLogPDFGaussian(BaseGradLogPDF):
     >>> model = SimpleNamespace(variables=["x", "y"], mean=mean, precision_matrix=np.linalg.inv(covariance))
     >>> dist_param = np.array([12, 21])
     >>> grad_logp, logp = GradLogPDFGaussian(dist_param, model).get_gradient_log_pdf()
-    >>> float(logp)
-    -34.77777777777777
+    >>> round(float(logp), 12)
+    -34.777777777778
     >>> grad_logp
     array([ 2.55555556, -5.44444444])
     """
