@@ -1939,7 +1939,7 @@ class _CoreGraph(nx.MultiGraph, _GraphAlgorithms, _GraphRolesMixin, _GraphPlotti
         name = str(node)
         if re.fullmatch(r"[A-Za-z0-9_.]+", name):
             return name
-        escaped = name.replace("\\", "\\\\").replace('"', '\\"')
+        escaped = name.replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n")
         return f'"{escaped}"'
 
     @classmethod

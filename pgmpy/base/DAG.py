@@ -304,16 +304,27 @@ class DAG(_GraphRolesMixin, nx.DiGraph):
             raise ValueError("Either `filename` or `string` need to be specified")
 
         ebunch, roles, coefs, nodes = parse_dagitty(dagitty_str)
+        for edge in ebunch:
+            if len(edge) != 2:
+                raise ValueError(
+                    f"Unsupported non-directed edge {edge} for DAG. Use ADMG, MAG, or PDAG instead."
+                )
         if len(coefs) == 0:
-            dag = cls(ebunch=ebunch, roles=roles)
+            dag = cls(ebunch=ebunch)
             dag.add_nodes_from(nodes)
+            for role, vars_ in roles.items():
+                if vars_:
+                    dag = dag.with_role(role=role, variables=vars_)
             return dag
         else:
             from pgmpy.factors.continuous import LinearGaussianCPD
             from pgmpy.models import LinearGaussianBayesianNetwork
 
-            lgbn = LinearGaussianBayesianNetwork(ebunch=ebunch, roles=roles)
+            lgbn = LinearGaussianBayesianNetwork(ebunch=ebunch)
             lgbn.add_nodes_from(nodes)
+            for role, vars_ in roles.items():
+                if vars_:
+                    lgbn = lgbn.with_role(role=role, variables=vars_)
 
             std = 1
             intercept = 0
@@ -1763,7 +1774,7 @@ class DAG(_GraphRolesMixin, nx.DiGraph):
         name = str(node)
         if re.fullmatch(r"[A-Za-z0-9_.]+", name):
             return name
-        escaped = name.replace("\\", "\\\\").replace('"', '\\"')
+        escaped = name.replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n")
         return f'"{escaped}"'
 
     def _variable_name_contains_non_string(self):
