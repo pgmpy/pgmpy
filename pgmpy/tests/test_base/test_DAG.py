@@ -1051,7 +1051,7 @@ class TestDAGConversion:
         assert lavaan_result == expected_lavaan
 
         dagitty_result = dag.to_dagitty()
-        expected_dagitty = "dag {\nnode_1 -> node_2\nvar-3 -> node_2\n}"
+        expected_dagitty = 'dag {\nnode_1 -> node_2\n"var-3" -> node_2\n}'
         assert dagitty_result == expected_dagitty
 
     def test_tuple_node_names(self):
@@ -1063,7 +1063,7 @@ class TestDAGConversion:
         assert lavaan_result == expected_lavaan
 
         dagitty_result = dag.to_dagitty()
-        expected_dagitty = "dag {\n(1, 2) -> (3, 4)\n(5, 6) -> (3, 4)\n}"
+        expected_dagitty = 'dag {\n"(1, 2)" -> "(3, 4)"\n"(5, 6)" -> "(3, 4)"\n}'
         assert dagitty_result == expected_dagitty
 
     def test_deterministic_output(self):
@@ -1176,7 +1176,7 @@ class TestDAGConversion:
         dagitty_result = dag_spaces.to_dagitty()
 
         assert "target ~ node with spaces" == lavaan_result
-        assert "dag {\nnode with spaces -> target\n}" == dagitty_result
+        assert 'dag {\n"node with spaces" -> target\n}' == dagitty_result
 
     def test_unicode_support(self):
         """Test that unicode characters in node names are supported"""
@@ -1185,7 +1185,7 @@ class TestDAGConversion:
         dagitty_result = dag_unicode.to_dagitty()
 
         assert "β ~ α + γ" == lavaan_result
-        assert "dag {\nα -> β\nγ -> β\n}" == dagitty_result
+        assert 'dag {\n"α" -> "β"\n"γ" -> "β"\n}' == dagitty_result
 
     def test_complex_dagitty_model(self):
         """Test with complex real-world model from Sebastiani et al. 2005"""
@@ -1458,3 +1458,43 @@ TGFBR3.8 -> TGFBR3.9
         for parent, child in original_dag.edges():
             expected_edge_str = f"{parent} -> {child}"
             assert expected_edge_str in dagitty_output, f"Missing edge: {expected_edge_str}"
+
+    def test_to_dagitty_with_roles(self):
+        dag = DAG([("X", "Y"), ("U", "X"), ("U", "Y")], exposures={"X"}, outcomes={"Y"}, latents={"U"})
+        dagitty_str = dag.to_dagitty()
+        assert dagitty_str == "dag {\nU -> X\nU -> Y\nX -> Y\nX [exposure]\nU [latent]\nY [outcome]\n}"
+        reconstructed = DAG.from_dagitty(dagitty_str)
+        assert reconstructed == dag
+
+    def test_to_dagitty_quoted_nodes_and_unsupported_role(self):
+        dag = DAG([("blood pressure", "heart rate")], exposures={"blood pressure"})
+        dag.add_node("isolated node")
+        exported = dag.to_dagitty()
+        assert exported == ('dag {\n"blood pressure" -> "heart rate"\n"isolated node"\n"blood pressure" [exposure]\n}')
+        reloaded = DAG.from_dagitty(exported)
+        assert set(reloaded.nodes()) == {"blood pressure", "heart rate", "isolated node"}
+        assert set(reloaded.edges()) == {("blood pressure", "heart rate")}
+        assert reloaded.exposures == {"blood pressure"}
+
+        custom_dag = DAG([("X", "Y")], roles={"eligible": ["X"]})
+        with pytest.raises(ValueError, match="Unsupported role"):
+            custom_dag.to_dagitty()
+
+    def test_dagitty_isolated_roles_escapes_and_mixed_headers(self):
+        iso = DAG.from_dagitty("dag { X [exposure] }")
+        assert set(iso.nodes()) == {"X"}
+        assert iso.exposures == {"X"}
+
+        special_nodes = ['a"b', r"a\nb", "line1\nline2"]
+        dag = DAG([(special_nodes[0], special_nodes[1])])
+        dag.add_node(special_nodes[2])
+        dag = dag.with_role("exposures", {special_nodes[2]})
+        reloaded = DAG.from_dagitty(dag.to_dagitty())
+        assert set(reloaded.nodes()) == set(special_nodes)
+        assert set(reloaded.edges()) == {(special_nodes[0], special_nodes[1])}
+        assert reloaded.exposures == {special_nodes[2]}
+
+        admg_as_dag = DAG.from_dagitty("admg { X <-> Y }")
+        assert admg_as_dag.latents == {"u_X_Y"}
+        with pytest.raises(ValueError, match="Unsupported non-directed edge"):
+            DAG.from_dagitty("pdag { X -- Y }")

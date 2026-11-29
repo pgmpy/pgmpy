@@ -52,12 +52,24 @@ def parse_lavaan(lines):
     return ebunch, latents, err_corr, err_var
 
 
-def parse_dagitty(lines):
+def _decode_dagitty_var(token):
+    import re
+
+    if len(token) >= 2 and token[0] == token[-1] and token[0] in ('"', "'"):
+        return re.sub(
+            r"\\(.)",
+            lambda m: "\n" if m.group(1) == "n" else m.group(1),
+            token[1:-1],
+        )
+    return token
+
+
+def parse_dagitty(lines, target_type="DAG"):
     def handle_edge_stat(edge_stat, latents, ebunch, betas):
         all_vars = set()
         # ParseResults type is resolved at call time (ParseResults imported later)
         if not isinstance(edge_stat, ParseResults) and not isinstance(edge_stat, list):
-            return {edge_stat.strip('"').strip("'").rstrip(",")}
+            return {_decode_dagitty_var(edge_stat)}
 
         length = len(edge_stat)
 
@@ -92,8 +104,16 @@ def parse_dagitty(lines):
                 # Parse `edge` [beta=float]
                 if end_i + 1 < length and isinstance(edge_stat[end_i + 1], ParseResults):
                     if isinstance(edge_stat[end_i + 1][0], str) and edge_stat[end_i + 1][0] == "beta":
-                        source = edge_stat[start_i]
-                        target = edge_stat[end_i]
+                        source = (
+                            _decode_dagitty_var(edge_stat[start_i])
+                            if isinstance(edge_stat[start_i], str)
+                            else edge_stat[start_i]
+                        )
+                        target = (
+                            _decode_dagitty_var(edge_stat[end_i])
+                            if isinstance(edge_stat[end_i], str)
+                            else edge_stat[end_i]
+                        )
                         beta = edge_stat[end_i + 1][1]
                         if target not in betas:
                             betas[target] = {}
@@ -138,7 +158,7 @@ def parse_dagitty(lines):
         # For DAG we keep the old behavior (u, v) and create artificial latent for <->.
         for left_var in sorted(left_vars):
             for right_var in sorted(right_vars):
-                if target_type.upper() in ("MAG", "PAG", "PDAG"):
+                if target_type.upper() in ("MAG", "PAG", "PDAG", "ADMG"):
                     t = str(token)
                     left_mark = char_to_mark(t[0])
                     right_mark = char_to_mark(t[-1])
@@ -219,12 +239,22 @@ def parse_dagitty(lines):
         m = re.match(r"^\s*(\w+)", first_nonempty, flags=re.IGNORECASE)
         if m:
             hdr = m.group(1).lower()
-            if hdr in ("dag", "mag", "pag"):
+            if hdr in ("mag", "pag"):
                 target_type = hdr.upper()
+            elif hdr in ("pdag", "admg") and target_type.upper() != "DAG":
+                target_type = hdr.upper()
+            elif hdr == "pdag" and target_type.upper() == "DAG":
+                target_type = "PDAG"
+            elif hdr == "dag" and target_type.upper() not in ("MAG", "PAG", "PDAG", "ADMG"):
+                target_type = "DAG"
 
     # Step 1: DAGitty Grammar in pyparsing
     # Variable name like X.1, a_b, 123. Support single or double quoted names with spaces
-    var = Word(alphanums + "_" + ".") ^ QuotedString('"') ^ QuotedString("'")
+    var = (
+        Word(alphanums + "_" + ".")
+        ^ QuotedString('"', escChar="\\", unquoteResults=False, convert_whitespace_escapes=False)
+        ^ QuotedString("'", escChar="\\", unquoteResults=False, convert_whitespace_escapes=False)
+    )
     option = nestedExpr("[", "]")
     var_stat = var + Optional(option)
     subgraph = nestedExpr("{", "}")
@@ -263,7 +293,7 @@ def parse_dagitty(lines):
                 # Accept headers "dag", "mag", or "pag" (case insensitive).
                 # Remove the header token (whatever it is) instead of assuming "dag".
                 m_hdr = re.match(r"^\s*(\w+)", first_line, flags=re.IGNORECASE)
-                if m_hdr and m_hdr.group(1).lower() in ("dag", "mag", "pag", "pdag"):
+                if m_hdr and m_hdr.group(1).lower() in ("dag", "mag", "pag", "pdag", "admg"):
                     cleaned_dag = True
                     # remove the header token from the start so the "{" is handled below
                     first_line = first_line[m_hdr.end() :]
@@ -300,7 +330,7 @@ def parse_dagitty(lines):
             for var_stat in results.get("var_stat", []):
                 name = var_stat[0]
                 if isinstance(name, str):
-                    name = name.strip("\"'")
+                    name = _decode_dagitty_var(name)
                 nodes.add(name)
                 if len(var_stat) == 2:
                     option = str(var_stat[1][0]).rstrip(",").lower()

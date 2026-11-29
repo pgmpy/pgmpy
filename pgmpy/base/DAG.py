@@ -304,16 +304,25 @@ class DAG(_GraphRolesMixin, nx.DiGraph):
             raise ValueError("Either `filename` or `string` need to be specified")
 
         ebunch, roles, coefs, nodes = parse_dagitty(dagitty_str)
+        for edge in ebunch:
+            if len(edge) != 2:
+                raise ValueError(f"Unsupported non-directed edge {edge} for DAG. Use ADMG, MAG, or PDAG instead.")
         if len(coefs) == 0:
-            dag = cls(ebunch=ebunch, roles=roles)
+            dag = cls(ebunch=ebunch)
             dag.add_nodes_from(nodes)
+            for role, vars_ in roles.items():
+                if vars_:
+                    dag = dag.with_role(role=role, variables=vars_)
             return dag
         else:
             from pgmpy.factors.continuous import LinearGaussianCPD
             from pgmpy.models import LinearGaussianBayesianNetwork
 
-            lgbn = LinearGaussianBayesianNetwork(ebunch=ebunch, roles=roles)
+            lgbn = LinearGaussianBayesianNetwork(ebunch=ebunch)
             lgbn.add_nodes_from(nodes)
+            for role, vars_ in roles.items():
+                if vars_:
+                    lgbn = lgbn.with_role(role=role, variables=vars_)
 
             std = 1
             intercept = 0
@@ -1731,19 +1740,40 @@ class DAG(_GraphRolesMixin, nx.DiGraph):
         if self.edges():
             edge_statements = []
             for parent, child in sorted(self.edges(), key=lambda x: (str(x[0]), str(x[1]))):
-                parent_str = str(parent)
-                child_str = str(child)
+                parent_str = self._format_dagitty_node(parent)
+                child_str = self._format_dagitty_node(child)
                 edge_statements.append(f"{parent_str} -> {child_str}")
             statements.extend(edge_statements)
 
         for node in sorted(nx.isolates(self), key=str):
-            statements.append(str(node))
+            statements.append(self._format_dagitty_node(node))
+
+        role_label_map = {"exposures": "exposure", "outcomes": "outcome", "latents": "latent"}
+        for role in sorted(self.get_roles()):
+            if role not in role_label_map:
+                raise ValueError(
+                    f"Unsupported role '{role}' for Dagitty export. Supported roles: {sorted(role_label_map)}."
+                )
+            label = role_label_map[role]
+            for var in sorted(self.get_role(role), key=str):
+                statements.append(f"{self._format_dagitty_node(var)} [{label}]")
 
         content = "\n".join(statements)
         if content:
             return f"dag {{\n{content}\n}}"
         else:
             return "dag {\n}"
+
+    @staticmethod
+    def _format_dagitty_node(node) -> str:
+        """Format a node name for Dagitty syntax, quoting names with spaces or special characters."""
+        import re
+
+        name = str(node)
+        if re.fullmatch(r"[A-Za-z0-9_.]+", name):
+            return name
+        escaped = name.replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n")
+        return f'"{escaped}"'
 
     def _variable_name_contains_non_string(self):
         """

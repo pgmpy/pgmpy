@@ -620,3 +620,16 @@ class TestPDAG:
         assert pdag.is_clique({"A", "B", "C"}) is True
         assert pdag.is_clique({"A", "B", "C", "D"}) is False  # A-D not adjacent
         assert pdag.is_clique({"A"}) is True
+
+    def test_dagitty_roundtrip(self):
+        pdag = PDAG(
+            edge_list=[("A", "B", "->"), ("B", "C", "--")],
+            exposures={"A"},
+            outcomes={"C"},
+            latents={"B"},
+        )
+        dagitty_str = pdag.to_dagitty()
+        assert dagitty_str == "pdag {\nA -> B\nB -- C\nA [exposure]\nB [latent]\nC [outcome]\n}"
+
+        reconstructed = PDAG.from_dagitty(string=dagitty_str)
+        assert reconstructed == pdag

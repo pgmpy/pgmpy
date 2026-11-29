@@ -222,3 +222,21 @@ class TestMAG:
         assert not new.has_edge("A", "X")
         assert not new.has_edge("X", "Y")
         assert m.has_edge("A", "X")  # original is unchanged
+
+    def test_dagitty_roundtrip(self, tmp_path):
+        mag = MAG(
+            edge_list=[("X", "Y", "->"), ("Y", "Z", "<>"), ("Z", "W", "--")],
+            exposures={"X"},
+            outcomes={"W"},
+        )
+        mag.add_node("U")
+        dagitty_str = mag.to_dagitty()
+        assert dagitty_str == "mag {\nX -> Y\nY <-> Z\nZ -- W\nU\nX [exposure]\nW [outcome]\n}"
+
+        reconstructed = MAG.from_dagitty(string=dagitty_str)
+        assert reconstructed == mag
+
+        dagitty_file = tmp_path / "mag.dagitty"
+        dagitty_file.write_text(dagitty_str, encoding="utf-8")
+        from_file = MAG.from_dagitty(filename=str(dagitty_file))
+        assert from_file == mag
