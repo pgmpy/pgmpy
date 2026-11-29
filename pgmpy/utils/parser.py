@@ -104,8 +104,16 @@ def parse_dagitty(lines, target_type="DAG"):
                 # Parse `edge` [beta=float]
                 if end_i + 1 < length and isinstance(edge_stat[end_i + 1], ParseResults):
                     if isinstance(edge_stat[end_i + 1][0], str) and edge_stat[end_i + 1][0] == "beta":
-                        source = edge_stat[start_i]
-                        target = edge_stat[end_i]
+                        source = (
+                            _decode_dagitty_var(edge_stat[start_i])
+                            if isinstance(edge_stat[start_i], str)
+                            else edge_stat[start_i]
+                        )
+                        target = (
+                            _decode_dagitty_var(edge_stat[end_i])
+                            if isinstance(edge_stat[end_i], str)
+                            else edge_stat[end_i]
+                        )
                         beta = edge_stat[end_i + 1][1]
                         if target not in betas:
                             betas[target] = {}
