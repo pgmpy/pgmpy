@@ -403,7 +403,7 @@ class TestADMGGraphOperations:
         )
         admg.add_node("W")
         dagitty_str = admg.to_dagitty()
-        assert dagitty_str == "admg {\nX -> Y\nX <-> Z\nZ -> Y\nW\nX [exposure]\nY [outcome]\n}"
+        assert dagitty_str == "dag {\nX -> Y\nX <-> Z\nZ -> Y\nW\nX [exposure]\nY [outcome]\n}"
 
         reconstructed = ADMG.from_dagitty(string=dagitty_str)
         assert reconstructed == admg
@@ -415,3 +415,33 @@ class TestADMGGraphOperations:
 
         with pytest.raises(ValueError):
             ADMG.from_dagitty()
+
+
+    def test_dagitty_edge_cases(self):
+        # 1. Isolated role-bearing node
+        isolated = ADMG.from_dagitty("dag { X [exposure] }")
+        assert set(isolated.nodes()) == {"X"}
+        assert isolated.exposures == {"X"}
+
+        # 2. Node names with spaces and quotes round-trip
+        spaced = ADMG(
+            edge_list=[("blood pressure", "heart rate", "->"), ("blood pressure", "risk factor", "<>")],
+            exposures={"blood pressure"},
+            outcomes={"heart rate"},
+        )
+        spaced.add_node("isolated node")
+        exported = spaced.to_dagitty()
+        assert '"blood pressure" -> "heart rate"' in exported
+        assert '"blood pressure" <-> "risk factor"' in exported
+        assert '"isolated node"' in exported
+        assert '"blood pressure" [exposure]' in exported
+        reloaded = ADMG.from_dagitty(exported)
+        assert set(reloaded.nodes()) == {"blood pressure", "heart rate", "risk factor", "isolated node"}
+        assert set(reloaded.get_edges(data=True)) == set(spaced.get_edges(data=True))
+        assert reloaded.exposures == {"blood pressure"}
+        assert reloaded.outcomes == {"heart rate"}
+
+        # 3. Unsupported role raises ValueError
+        custom = ADMG([("X", "Y", "->")], roles={"eligible": ["X"]})
+        with pytest.raises(ValueError, match="Unsupported role"):
+            custom.to_dagitty()

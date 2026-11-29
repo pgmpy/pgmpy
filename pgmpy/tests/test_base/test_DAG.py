@@ -1051,7 +1051,7 @@ class TestDAGConversion:
         assert lavaan_result == expected_lavaan
 
         dagitty_result = dag.to_dagitty()
-        expected_dagitty = "dag {\nnode_1 -> node_2\nvar-3 -> node_2\n}"
+        expected_dagitty = 'dag {\nnode_1 -> node_2\n"var-3" -> node_2\n}'
         assert dagitty_result == expected_dagitty
 
     def test_tuple_node_names(self):
@@ -1063,7 +1063,7 @@ class TestDAGConversion:
         assert lavaan_result == expected_lavaan
 
         dagitty_result = dag.to_dagitty()
-        expected_dagitty = "dag {\n(1, 2) -> (3, 4)\n(5, 6) -> (3, 4)\n}"
+        expected_dagitty = 'dag {\n"(1, 2)" -> "(3, 4)"\n"(5, 6)" -> "(3, 4)"\n}'
         assert dagitty_result == expected_dagitty
 
     def test_deterministic_output(self):
@@ -1176,7 +1176,7 @@ class TestDAGConversion:
         dagitty_result = dag_spaces.to_dagitty()
 
         assert "target ~ node with spaces" == lavaan_result
-        assert "dag {\nnode with spaces -> target\n}" == dagitty_result
+        assert 'dag {\n"node with spaces" -> target\n}' == dagitty_result
 
     def test_unicode_support(self):
         """Test that unicode characters in node names are supported"""
@@ -1465,3 +1465,24 @@ TGFBR3.8 -> TGFBR3.9
         assert dagitty_str == "dag {\nU -> X\nU -> Y\nX -> Y\nX [exposure]\nU [latent]\nY [outcome]\n}"
         reconstructed = DAG.from_dagitty(dagitty_str)
         assert reconstructed == dag
+
+
+    def test_to_dagitty_quoted_nodes_and_unsupported_role(self):
+        dag = DAG([("blood pressure", "heart rate")], exposures={"blood pressure"})
+        dag.add_node("isolated node")
+        exported = dag.to_dagitty()
+        assert exported == (
+            'dag {\n'
+            '"blood pressure" -> "heart rate"\n'
+            '"isolated node"\n'
+            '"blood pressure" [exposure]\n'
+            '}'
+        )
+        reloaded = DAG.from_dagitty(exported)
+        assert set(reloaded.nodes()) == {"blood pressure", "heart rate", "isolated node"}
+        assert set(reloaded.edges()) == {("blood pressure", "heart rate")}
+        assert reloaded.exposures == {"blood pressure"}
+
+        custom_dag = DAG([("X", "Y")], roles={"eligible": ["X"]})
+        with pytest.raises(ValueError, match="Unsupported role"):
+            custom_dag.to_dagitty()

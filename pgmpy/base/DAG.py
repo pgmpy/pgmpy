@@ -1654,7 +1654,7 @@ class DAG(_GraphRolesMixin, nx.DiGraph):
         Notes
         -----
         - Node names are converted to string representations using str().
-        - If node names contain spaces or special characters, they will be used as-is.
+        - Node names containing spaces or special characters are automatically quoted.
         - Users should ensure node names are valid in R/lavaan context if needed.
 
         References
@@ -1731,25 +1731,40 @@ class DAG(_GraphRolesMixin, nx.DiGraph):
         if self.edges():
             edge_statements = []
             for parent, child in sorted(self.edges(), key=lambda x: (str(x[0]), str(x[1]))):
-                parent_str = str(parent)
-                child_str = str(child)
+                parent_str = self._format_dagitty_node(parent)
+                child_str = self._format_dagitty_node(child)
                 edge_statements.append(f"{parent_str} -> {child_str}")
             statements.extend(edge_statements)
 
         for node in sorted(nx.isolates(self), key=str):
-            statements.append(str(node))
+            statements.append(self._format_dagitty_node(node))
 
         role_label_map = {"exposures": "exposure", "outcomes": "outcome", "latents": "latent"}
         for role in sorted(self.get_roles()):
-            label = role_label_map.get(role, role)
+            if role not in role_label_map:
+                raise ValueError(
+                    f"Unsupported role '{role}' for Dagitty export. Supported roles: {sorted(role_label_map)}."
+                )
+            label = role_label_map[role]
             for var in sorted(self.get_role(role), key=str):
-                statements.append(f"{var} [{label}]")
+                statements.append(f"{self._format_dagitty_node(var)} [{label}]")
 
         content = "\n".join(statements)
         if content:
             return f"dag {{\n{content}\n}}"
         else:
             return "dag {\n}"
+
+    @staticmethod
+    def _format_dagitty_node(node) -> str:
+        """Format a node name for Dagitty syntax, quoting names with spaces or special characters."""
+        import re
+
+        name = str(node)
+        if re.fullmatch(r"[\w.]+", name):
+            return name
+        escaped = name.replace("\\", "\\\\").replace('"', '\\"')
+        return f'"{escaped}"'
 
     def _variable_name_contains_non_string(self):
         """

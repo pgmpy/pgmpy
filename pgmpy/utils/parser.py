@@ -52,7 +52,7 @@ def parse_lavaan(lines):
     return ebunch, latents, err_corr, err_var
 
 
-def parse_dagitty(lines):
+def parse_dagitty(lines, target_type="DAG"):
     def handle_edge_stat(edge_stat, latents, ebunch, betas):
         all_vars = set()
         # ParseResults type is resolved at call time (ParseResults imported later)
@@ -219,8 +219,10 @@ def parse_dagitty(lines):
         m = re.match(r"^\s*(\w+)", first_nonempty, flags=re.IGNORECASE)
         if m:
             hdr = m.group(1).lower()
-            if hdr in ("dag", "mag", "pag", "pdag", "admg"):
+            if hdr in ("mag", "pag", "pdag", "admg"):
                 target_type = hdr.upper()
+            elif hdr == "dag" and target_type.upper() not in ("MAG", "PAG", "PDAG", "ADMG"):
+                target_type = "DAG"
 
     # Step 1: DAGitty Grammar in pyparsing
     # Variable name like X.1, a_b, 123. Support single or double quoted names with spaces
@@ -263,7 +265,7 @@ def parse_dagitty(lines):
                 # Accept headers "dag", "mag", or "pag" (case insensitive).
                 # Remove the header token (whatever it is) instead of assuming "dag".
                 m_hdr = re.match(r"^\s*(\w+)", first_line, flags=re.IGNORECASE)
-                if m_hdr and m_hdr.group(1).lower() in ("dag", "mag", "pag", "pdag"):
+                if m_hdr and m_hdr.group(1).lower() in ("dag", "mag", "pag", "pdag", "admg"):
                     cleaned_dag = True
                     # remove the header token from the start so the "{" is handled below
                     first_line = first_line[m_hdr.end() :]

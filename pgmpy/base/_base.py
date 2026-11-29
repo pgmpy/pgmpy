@@ -1881,7 +1881,8 @@ class _CoreGraph(nx.MultiGraph, _GraphAlgorithms, _GraphRolesMixin, _GraphPlotti
         ----------
         dagitty syntax: https://cran.r-project.org/web/packages/dagitty/dagitty.pdf
         """
-        target_type = type(self).__name__.lower()
+        header_map = {"admg": "dag", "mag": "mag", "pdag": "pdag", "pag": "pag", "dag": "dag"}
+        target_type = header_map.get(type(self).__name__.lower(), "dag")
         statements = []
 
         edge_symbol_map = {
@@ -1900,29 +1901,46 @@ class _CoreGraph(nx.MultiGraph, _GraphAlgorithms, _GraphRolesMixin, _GraphPlotti
 
         edge_statements = []
         for u, v, edge_type in self.get_edges(data=True):
+            u_fmt = self._format_dagitty_node(u)
+            v_fmt = self._format_dagitty_node(v)
             if edge_type in edge_symbol_map:
-                edge_statements.append(f"{u} {edge_symbol_map[edge_type]} {v}")
+                edge_statements.append(f"{u_fmt} {edge_symbol_map[edge_type]} {v_fmt}")
             elif edge_type in reverse_edge_symbol_map:
-                edge_statements.append(f"{v} {reverse_edge_symbol_map[edge_type]} {u}")
+                edge_statements.append(f"{v_fmt} {reverse_edge_symbol_map[edge_type]} {u_fmt}")
             else:
-                edge_statements.append(f"{u} {edge_type} {v}")
+                edge_statements.append(f"{u_fmt} {edge_type} {v_fmt}")
 
         statements.extend(sorted(edge_statements))
 
         for node in sorted(self.nodes(), key=str):
             if len(self.get_neighbors(node)) == 0:
-                statements.append(str(node))
+                statements.append(self._format_dagitty_node(node))
 
         role_label_map = {"exposures": "exposure", "outcomes": "outcome", "latents": "latent"}
         for role in sorted(self.get_roles()):
-            label = role_label_map.get(role, role)
+            if role not in role_label_map:
+                raise ValueError(
+                    f"Unsupported role '{role}' for Dagitty export. Supported roles: {sorted(role_label_map)}."
+                )
+            label = role_label_map[role]
             for var in sorted(self.get_role(role), key=str):
-                statements.append(f"{var} [{label}]")
+                statements.append(f"{self._format_dagitty_node(var)} [{label}]")
 
         content = "\n".join(statements)
         if content:
             return f"{target_type} {{\n{content}\n}}"
         return f"{target_type} {{\n}}"
+
+    @staticmethod
+    def _format_dagitty_node(node) -> str:
+        """Format a node name for Dagitty syntax, quoting names with spaces or special characters."""
+        import re
+
+        name = str(node)
+        if re.fullmatch(r"[\w.]+", name):
+            return name
+        escaped = name.replace("\\", "\\\\").replace('"', '\\"')
+        return f'"{escaped}"'
 
     @classmethod
     def from_dagitty(cls, string: str | None = None, filename: str | None = None):
@@ -1944,7 +1962,7 @@ class _CoreGraph(nx.MultiGraph, _GraphAlgorithms, _GraphRolesMixin, _GraphPlotti
         Examples
         --------
         >>> from pgmpy.base import ADMG
-        >>> dagitty_str = '''admg {
+        >>> dagitty_str = '''dag {
         ... X -> Y
         ... X <-> Z
         ... X [exposure]
@@ -1966,7 +1984,7 @@ class _CoreGraph(nx.MultiGraph, _GraphAlgorithms, _GraphRolesMixin, _GraphPlotti
         else:
             raise ValueError("Either `filename` or `string` need to be specified")
 
-        ebunch, roles, _, nodes = parse_dagitty(dagitty_lines)
+        ebunch, roles, _, nodes = parse_dagitty(dagitty_lines, target_type=cls.__name__)
 
         converted_edges = []
         for edge in ebunch:
@@ -1979,7 +1997,9 @@ class _CoreGraph(nx.MultiGraph, _GraphAlgorithms, _GraphRolesMixin, _GraphPlotti
             else:
                 converted_edges.append(edge)
 
-        non_empty_roles = {role: vars_ for role, vars_ in roles.items() if vars_}
-        graph = cls(edge_list=converted_edges, roles=non_empty_roles)
+        graph = cls(edge_list=converted_edges)
         graph.add_nodes_from(nodes)
+        for role, vars_ in roles.items():
+            if vars_:
+                graph = graph.with_role(role=role, variables=vars_)
         return graph
