@@ -1185,7 +1185,7 @@ class TestDAGConversion:
         dagitty_result = dag_unicode.to_dagitty()
 
         assert "β ~ α + γ" == lavaan_result
-        assert "dag {\nα -> β\nγ -> β\n}" == dagitty_result
+        assert 'dag {\n"α" -> "β"\n"γ" -> "β"\n}' == dagitty_result
 
     def test_complex_dagitty_model(self):
         """Test with complex real-world model from Sebastiani et al. 2005"""

@@ -1761,7 +1761,7 @@ class DAG(_GraphRolesMixin, nx.DiGraph):
         import re
 
         name = str(node)
-        if re.fullmatch(r"[\w.]+", name):
+        if re.fullmatch(r"[A-Za-z0-9_.]+", name):
             return name
         escaped = name.replace("\\", "\\\\").replace('"', '\\"')
         return f'"{escaped}"'

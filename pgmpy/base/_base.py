@@ -1864,7 +1864,7 @@ class _CoreGraph(nx.MultiGraph, _GraphAlgorithms, _GraphRolesMixin, _GraphPlotti
         >>> from pgmpy.base import ADMG, MAG
         >>> admg = ADMG(edge_list=[("X", "Y", "->"), ("X", "Z", "<>")], exposures={"X"}, outcomes={"Y"})
         >>> print(admg.to_dagitty())
-        admg {
+        dag {
         X -> Y
         X <-> Z
         X [exposure]
@@ -1937,7 +1937,7 @@ class _CoreGraph(nx.MultiGraph, _GraphAlgorithms, _GraphRolesMixin, _GraphPlotti
         import re
 
         name = str(node)
-        if re.fullmatch(r"[\w.]+", name):
+        if re.fullmatch(r"[A-Za-z0-9_.]+", name):
             return name
         escaped = name.replace("\\", "\\\\").replace('"', '\\"')
         return f'"{escaped}"'
