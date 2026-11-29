@@ -621,7 +621,6 @@ class TestPDAG:
         assert pdag.is_clique({"A", "B", "C", "D"}) is False  # A-D not adjacent
         assert pdag.is_clique({"A"}) is True
 
-
     def test_dagitty_roundtrip(self):
         pdag = PDAG(
             edge_list=[("A", "B", "->"), ("B", "C", "--")],

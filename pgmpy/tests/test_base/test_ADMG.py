@@ -395,7 +395,6 @@ class TestADMGGraphOperations:
         assert admg.__eq__(other4) is False
         assert admg.__eq__(other5) is False
 
-
     def test_dagitty_roundtrip(self, tmp_path):
         admg = ADMG(
             edge_list=[("X", "Y", "->"), ("Z", "Y", "->"), ("X", "Z", "<>")],

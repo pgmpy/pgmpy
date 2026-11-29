@@ -1459,7 +1459,6 @@ TGFBR3.8 -> TGFBR3.9
             expected_edge_str = f"{parent} -> {child}"
             assert expected_edge_str in dagitty_output, f"Missing edge: {expected_edge_str}"
 
-
     def test_to_dagitty_with_roles(self):
         dag = DAG([("X", "Y"), ("U", "X"), ("U", "Y")], exposures={"X"}, outcomes={"Y"}, latents={"U"})
         dagitty_str = dag.to_dagitty()

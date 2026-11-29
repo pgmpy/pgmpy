@@ -223,7 +223,6 @@ class TestMAG:
         assert not new.has_edge("X", "Y")
         assert m.has_edge("A", "X")  # original is unchanged
 
-
     def test_dagitty_roundtrip(self, tmp_path):
         mag = MAG(
             edge_list=[("X", "Y", "->"), ("Y", "Z", "<>"), ("Z", "W", "--")],
