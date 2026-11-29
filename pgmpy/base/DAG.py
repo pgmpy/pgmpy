@@ -1739,6 +1739,12 @@ class DAG(_GraphRolesMixin, nx.DiGraph):
         for node in sorted(nx.isolates(self), key=str):
             statements.append(str(node))
 
+        role_label_map = {"exposures": "exposure", "outcomes": "outcome", "latents": "latent"}
+        for role in sorted(self.get_roles()):
+            label = role_label_map.get(role, role)
+            for var in sorted(self.get_role(role), key=str):
+                statements.append(f"{var} [{label}]")
+
         content = "\n".join(statements)
         if content:
             return f"dag {{\n{content}\n}}"

@@ -1848,3 +1848,138 @@ class _CoreGraph(nx.MultiGraph, _GraphAlgorithms, _GraphRolesMixin, _GraphPlotti
         u_marker = markers[u]
         v_marker = markers[v]
         return self.MARKERS_TO_EDGE_TYPE.get((u_marker, v_marker), f"{u_marker}{v_marker}")
+
+    def to_dagitty(self) -> str:
+        """
+        Convert the graph to a Dagitty string representation.
+
+        Returns
+        -------
+        str
+            A string in Dagitty format representing the graph, including edges, isolated nodes,
+            and variable roles (such as ``exposure``, ``outcome``, and ``latent``).
+
+        Examples
+        --------
+        >>> from pgmpy.base import ADMG, MAG
+        >>> admg = ADMG(edge_list=[("X", "Y", "->"), ("X", "Z", "<>")], exposures={"X"}, outcomes={"Y"})
+        >>> print(admg.to_dagitty())
+        admg {
+        X -> Y
+        X <-> Z
+        X [exposure]
+        Y [outcome]
+        }
+        >>> mag = MAG(edge_list=[("A", "B", "->"), ("B", "C", "--")])
+        >>> print(mag.to_dagitty())
+        mag {
+        A -> B
+        B -- C
+        }
+
+        References
+        ----------
+        dagitty syntax: https://cran.r-project.org/web/packages/dagitty/dagitty.pdf
+        """
+        target_type = type(self).__name__.lower()
+        statements = []
+
+        edge_symbol_map = {
+            "->": "->",
+            "<>": "<->",
+            "--": "--",
+            "o>": "@->",
+            "oo": "@-@",
+            "o-": "@--",
+        }
+        reverse_edge_symbol_map = {
+            "<-": "->",
+            "<o": "@->",
+            "-o": "@--",
+        }
+
+        edge_statements = []
+        for u, v, edge_type in self.get_edges(data=True):
+            if edge_type in edge_symbol_map:
+                edge_statements.append(f"{u} {edge_symbol_map[edge_type]} {v}")
+            elif edge_type in reverse_edge_symbol_map:
+                edge_statements.append(f"{v} {reverse_edge_symbol_map[edge_type]} {u}")
+            else:
+                edge_statements.append(f"{u} {edge_type} {v}")
+
+        statements.extend(sorted(edge_statements))
+
+        for node in sorted(self.nodes(), key=str):
+            if len(self.get_neighbors(node)) == 0:
+                statements.append(str(node))
+
+        role_label_map = {"exposures": "exposure", "outcomes": "outcome", "latents": "latent"}
+        for role in sorted(self.get_roles()):
+            label = role_label_map.get(role, role)
+            for var in sorted(self.get_role(role), key=str):
+                statements.append(f"{var} [{label}]")
+
+        content = "\n".join(statements)
+        if content:
+            return f"{target_type} {{\n{content}\n}}"
+        return f"{target_type} {{\n}}"
+
+    @classmethod
+    def from_dagitty(cls, string: str | None = None, filename: str | None = None):
+        """
+        Populate a graph instance from a Dagitty string or file representation.
+
+        Parameters
+        ----------
+        string : str, optional
+            A string in Dagitty format representing the graph.
+        filename : str, optional
+            Path to a file containing a Dagitty format string.
+
+        Returns
+        -------
+        _CoreGraph
+            A new instance of ``cls`` created from the Dagitty representation.
+
+        Examples
+        --------
+        >>> from pgmpy.base import ADMG
+        >>> dagitty_str = '''admg {
+        ... X -> Y
+        ... X <-> Z
+        ... X [exposure]
+        ... Y [outcome]
+        ... }'''
+        >>> admg = ADMG.from_dagitty(dagitty_str)
+        >>> sorted(admg.get_edges(data=True))
+        [('X', 'Y', '->'), ('X', 'Z', '<>')]
+        >>> admg.exposures, admg.outcomes
+        ({'X'}, {'Y'})
+        """
+        from pgmpy.utils.parser import parse_dagitty
+
+        if filename:
+            with open(filename) as f:
+                dagitty_lines = f.readlines()
+        elif string:
+            dagitty_lines = string.split("\n")
+        else:
+            raise ValueError("Either `filename` or `string` need to be specified")
+
+        ebunch, roles, _, nodes = parse_dagitty(dagitty_lines)
+
+        converted_edges = []
+        for edge in ebunch:
+            if len(edge) == 4:
+                u, v, left_mark, right_mark = edge
+                edge_type = cls.MARKERS_TO_EDGE_TYPE.get((left_mark, right_mark), f"{left_mark}{right_mark}")
+                converted_edges.append((u, v, edge_type))
+            elif len(edge) == 2:
+                converted_edges.append((edge[0], edge[1], "->"))
+            else:
+                converted_edges.append(edge)
+
+        non_empty_roles = {role: vars_ for role, vars_ in roles.items() if vars_}
+        graph = cls(edge_list=converted_edges, roles=non_empty_roles)
+        graph.add_nodes_from(nodes)
+        return graph

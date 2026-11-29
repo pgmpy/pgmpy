@@ -394,3 +394,25 @@ class TestADMGGraphOperations:
         assert admg.__eq__(other3) is False
         assert admg.__eq__(other4) is False
         assert admg.__eq__(other5) is False
+
+
+    def test_dagitty_roundtrip(self, tmp_path):
+        admg = ADMG(
+            edge_list=[("X", "Y", "->"), ("Z", "Y", "->"), ("X", "Z", "<>")],
+            exposures={"X"},
+            outcomes={"Y"},
+        )
+        admg.add_node("W")
+        dagitty_str = admg.to_dagitty()
+        assert dagitty_str == "admg {\nX -> Y\nX <-> Z\nZ -> Y\nW\nX [exposure]\nY [outcome]\n}"
+
+        reconstructed = ADMG.from_dagitty(string=dagitty_str)
+        assert reconstructed == admg
+
+        dagitty_file = tmp_path / "model.dagitty"
+        dagitty_file.write_text(dagitty_str, encoding="utf-8")
+        from_file = ADMG.from_dagitty(filename=str(dagitty_file))
+        assert from_file == admg
+
+        with pytest.raises(ValueError):
+            ADMG.from_dagitty()

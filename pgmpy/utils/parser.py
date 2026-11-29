@@ -138,7 +138,7 @@ def parse_dagitty(lines):
         # For DAG we keep the old behavior (u, v) and create artificial latent for <->.
         for left_var in sorted(left_vars):
             for right_var in sorted(right_vars):
-                if target_type.upper() in ("MAG", "PAG", "PDAG"):
+                if target_type.upper() in ("MAG", "PAG", "PDAG", "ADMG"):
                     t = str(token)
                     left_mark = char_to_mark(t[0])
                     right_mark = char_to_mark(t[-1])
@@ -219,7 +219,7 @@ def parse_dagitty(lines):
         m = re.match(r"^\s*(\w+)", first_nonempty, flags=re.IGNORECASE)
         if m:
             hdr = m.group(1).lower()
-            if hdr in ("dag", "mag", "pag"):
+            if hdr in ("dag", "mag", "pag", "pdag", "admg"):
                 target_type = hdr.upper()
 
     # Step 1: DAGitty Grammar in pyparsing
