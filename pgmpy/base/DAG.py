@@ -306,9 +306,7 @@ class DAG(_GraphRolesMixin, nx.DiGraph):
         ebunch, roles, coefs, nodes = parse_dagitty(dagitty_str)
         for edge in ebunch:
             if len(edge) != 2:
-                raise ValueError(
-                    f"Unsupported non-directed edge {edge} for DAG. Use ADMG, MAG, or PDAG instead."
-                )
+                raise ValueError(f"Unsupported non-directed edge {edge} for DAG. Use ADMG, MAG, or PDAG instead.")
         if len(coefs) == 0:
             dag = cls(ebunch=ebunch)
             dag.add_nodes_from(nodes)

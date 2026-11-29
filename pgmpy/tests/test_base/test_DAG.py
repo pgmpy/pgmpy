@@ -1479,3 +1479,22 @@ TGFBR3.8 -> TGFBR3.9
         custom_dag = DAG([("X", "Y")], roles={"eligible": ["X"]})
         with pytest.raises(ValueError, match="Unsupported role"):
             custom_dag.to_dagitty()
+
+    def test_dagitty_isolated_roles_escapes_and_mixed_headers(self):
+        iso = DAG.from_dagitty("dag { X [exposure] }")
+        assert set(iso.nodes()) == {"X"}
+        assert iso.exposures == {"X"}
+
+        special_nodes = ['a"b', r"a\nb", "line1\nline2"]
+        dag = DAG([(special_nodes[0], special_nodes[1])])
+        dag.add_node(special_nodes[2])
+        dag = dag.with_role("exposures", {special_nodes[2]})
+        reloaded = DAG.from_dagitty(dag.to_dagitty())
+        assert set(reloaded.nodes()) == set(special_nodes)
+        assert set(reloaded.edges()) == {(special_nodes[0], special_nodes[1])}
+        assert reloaded.exposures == {special_nodes[2]}
+
+        admg_as_dag = DAG.from_dagitty("admg { X <-> Y }")
+        assert admg_as_dag.latents == {"u_X_Y"}
+        with pytest.raises(ValueError, match="Unsupported non-directed edge"):
+            DAG.from_dagitty("pdag { X -- Y }")
