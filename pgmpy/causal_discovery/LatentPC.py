@@ -309,13 +309,13 @@ class LatentPC(BaseCausalDiscovery):
         curr_edges = list(pdag.edges)
         for u, v, _ in curr_edges:
             if u in f_nodes:
-                if (v, u) in pdag.edges:
+                if pdag.has_edge(u, v, "--"):
                     pdag.orient_undirected_edge(u, v, inplace=True)
                 else:
                     continue
 
             elif v in f_nodes:
-                if (u, v) in pdag.edges:
+                if pdag.has_edge(v, u, "--"):
                     pdag.orient_undirected_edge(v, u, inplace=True)
 
                 else:
