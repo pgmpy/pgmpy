@@ -1654,7 +1654,7 @@ class DAG(_GraphRolesMixin, nx.DiGraph):
         Notes
         -----
         - Node names are converted to string representations using str().
-        - Node names containing spaces or special characters are automatically quoted.
+        - If node names contain spaces or special characters, they will be used as-is.
         - Users should ensure node names are valid in R/lavaan context if needed.
 
         References

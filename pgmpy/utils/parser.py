@@ -57,7 +57,7 @@ def parse_dagitty(lines, target_type="DAG"):
         all_vars = set()
         # ParseResults type is resolved at call time (ParseResults imported later)
         if not isinstance(edge_stat, ParseResults) and not isinstance(edge_stat, list):
-            return {edge_stat.strip('"').strip("'").rstrip(",")}
+            return {edge_stat.strip('"').strip("'")}
 
         length = len(edge_stat)
 
@@ -226,7 +226,7 @@ def parse_dagitty(lines, target_type="DAG"):
 
     # Step 1: DAGitty Grammar in pyparsing
     # Variable name like X.1, a_b, 123. Support single or double quoted names with spaces
-    var = Word(alphanums + "_" + ".") ^ QuotedString('"') ^ QuotedString("'")
+    var = Word(alphanums + "_" + ".") ^ QuotedString('"', escChar="\\") ^ QuotedString("'", escChar="\\")
     option = nestedExpr("[", "]")
     var_stat = var + Optional(option)
     subgraph = nestedExpr("{", "}")
