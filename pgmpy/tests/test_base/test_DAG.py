@@ -1466,18 +1466,11 @@ TGFBR3.8 -> TGFBR3.9
         reconstructed = DAG.from_dagitty(dagitty_str)
         assert reconstructed == dag
 
-
     def test_to_dagitty_quoted_nodes_and_unsupported_role(self):
         dag = DAG([("blood pressure", "heart rate")], exposures={"blood pressure"})
         dag.add_node("isolated node")
         exported = dag.to_dagitty()
-        assert exported == (
-            'dag {\n'
-            '"blood pressure" -> "heart rate"\n'
-            '"isolated node"\n'
-            '"blood pressure" [exposure]\n'
-            '}'
-        )
+        assert exported == ('dag {\n"blood pressure" -> "heart rate"\n"isolated node"\n"blood pressure" [exposure]\n}')
         reloaded = DAG.from_dagitty(exported)
         assert set(reloaded.nodes()) == {"blood pressure", "heart rate", "isolated node"}
         assert set(reloaded.edges()) == {("blood pressure", "heart rate")}

@@ -416,7 +416,6 @@ class TestADMGGraphOperations:
         with pytest.raises(ValueError):
             ADMG.from_dagitty()
 
-
     def test_dagitty_edge_cases(self):
         # 1. Isolated role-bearing node
         isolated = ADMG.from_dagitty("dag { X [exposure] }")
