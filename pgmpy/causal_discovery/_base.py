@@ -118,7 +118,8 @@ class BaseCausalDiscovery(BaseEstimator, BaseObject):
         `_fit`.
 
         After fitting, the tags are updated to the objects used for fitting. A wrapped causal discovery estimator,
-        stored by `_fit` as `estimator_`, determines every tag except `name`. A CI test (`ci_test_`), a structure or
+        stored by `_fit` as `estimator_`, determines every tag except `name` and `capability:missing_values` (which
+        remains controlled by the wrapper). A CI test (`ci_test_`), a structure or
         bivariate score (`scoring_method_`), or a pairwise estimator (`pairwise_estimator_`) narrows `data_types` and
         the `assumption:*` tags.
         """

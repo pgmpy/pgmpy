@@ -22,8 +22,8 @@ class BaseStructureScore(BaseObject):
     Parameters
     ----------
     data : pandas.DataFrame
-        DataFrame in which each column represents a variable. Missing values should be marked
-        as `numpy.nan`.
+        DataFrame in which each column represents a variable. Complete data without
+        missing values is required unless a subclass's ``capability:missing_values`` tag is ``True``.
     state_names : dict, optional
         Dictionary mapping each variable name to its allowed states. If not specified, the
         observed values in the data are used.
