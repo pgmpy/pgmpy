@@ -7,7 +7,8 @@ class TimeseriesPDAG(_TimeSeriesCoreGraph):
 
     The equivalence-class counterpart of :class:`~pgmpy.base.TimeseriesDAG`. It holds directed (``"->"``) edges and
     undirected (``"--"``) ones: contemporaneous links that a causal discovery algorithm such as PCMCI+ could not
-    orient are kept as undirected edges, and tigramite's unoriented mark ``"o-o"`` is read as ``"--"``.
+    orient are kept as undirected edges, and tigramite's unoriented mark ``"o-o"`` is read as ``"--"``. Only a
+    contemporaneous link can be undirected: time orients a lagged one, so a lagged ``"--"`` is refused.
 
     Built on :class:`~pgmpy.base._timeseriesbase._TimeSeriesCoreGraph`, restricted to directed and undirected edges
     via ``SUPPORTED_EDGE_TYPES``.

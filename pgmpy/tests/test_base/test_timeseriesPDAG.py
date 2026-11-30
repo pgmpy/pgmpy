@@ -18,6 +18,17 @@ class TestTimeseriesPDAG:
 
         assert graph.get_edges(lag_relative=True) in ([("B", "A", 0, "--")], [("A", "B", 0, "--")])
 
+    def test_add_edge_rejects_a_lagged_undirected_link(self):
+        # test that only a contemporaneous link can be undirected, since time orients a lagged one.
+        with pytest.raises(ValueError, match="lagged link is oriented by time"):
+            TimeseriesPDAG(edge_list=[(("A", -1), ("B", 0), "--")])
+
+        # the same link read from a tigramite array
+        array = np.full((2, 2, 2), "", dtype="<U3")
+        array[0, 1, 1] = "o-o"
+        with pytest.raises(ValueError, match="lagged link is oriented by time"):
+            TimeseriesPDAG.from_adjacency(array, variables=["A", "B"])
+
     @pytest.mark.parametrize("marked", ["o-o", 1], ids=["string_mark", "numeric"])
     def test_from_adjacency_holds_an_unoriented_contemporaneous_link(self, marked):
         # test that a symmetric contemporaneous link becomes "--", in both array layouts.

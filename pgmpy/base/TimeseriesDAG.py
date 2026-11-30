@@ -44,7 +44,9 @@ class TimeseriesDAG(_TimeSeriesCoreGraph):
     >>> G.get_parents_by_lag("B")
     {0: ['A'], 2: ['A']}
 
-    A tigramite adjacency array, as returned by PCMCI, decodes directly.
+    A tigramite array decodes directly when every link in it is directed (``"-->"``). An unoriented ``"o-o"`` link,
+    which PCMCI and PCMCI+ return for contemporaneous links they cannot orient, is refused: read such an array into a
+    :class:`~pgmpy.base.TimeseriesPDAG` instead.
 
     >>> import numpy as np
     >>> adj = np.full((2, 2, 2), "", dtype="<U3")

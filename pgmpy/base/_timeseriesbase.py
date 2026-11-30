@@ -104,7 +104,7 @@ class _TimeSeriesCoreGraph(_CoreGraph):
             if tau_max < 0:
                 raise ValueError(f"tau_max must be a non-negative integer, got {tau_max}")
 
-        self._tau_max = tau_max if tau_max is not None else 0
+        self._tau_max = int(tau_max) if tau_max is not None else 0
         self._tau_max_fixed = tau_max is not None
 
     @property
@@ -182,7 +182,7 @@ class _TimeSeriesCoreGraph(_CoreGraph):
                 raise TypeError(f"The time of node {(var, offset)} must be an integer, got {type(offset)}")
             if var is None or not isinstance(var, Hashable):
                 raise TypeError(f"Variable names must be hashable and not None. Got {var} of type {type(var)}")
-            return var, offset
+            return var, int(offset)
         if node is None:
             raise TypeError("Variable names must be hashable and not None. Got None")
         return (node, 0)
@@ -303,7 +303,8 @@ class _TimeSeriesCoreGraph(_CoreGraph):
         Parameters
         ----------
         nodes : iterable
-            ``(variable, time)`` pairs or bare variable names.
+            ``(variable, time)`` pairs or bare variable names. An item may also be a ``(node, attributes)`` pair, whose
+            attributes override the shared ones for that node.
 
         attr : keyword arguments, optional
             Shared attributes to set or update.
@@ -321,7 +322,10 @@ class _TimeSeriesCoreGraph(_CoreGraph):
         [('A', 0), ('B', 0)]
         """
         for node in nodes:
-            self.add_node(node, **attr)
+            if isinstance(node, tuple) and len(node) == 2 and isinstance(node[1], dict):
+                self.add_node(node[0], **(attr | node[1]))
+            else:
+                self.add_node(node, **attr)
 
     def add_edge(self, u: Hashable, v: Hashable, edge_type: str) -> None:
         """
@@ -345,8 +349,9 @@ class _TimeSeriesCoreGraph(_CoreGraph):
         Raises
         ------
         ValueError
-            If the lag exceeds a declared `tau_max`, if a lagged edge puts an arrowhead on its earlier endpoint alone,
-            or if the parent class refuses the edge, for example because it already exists.
+            If `edge_type` is not in `SUPPORTED_EDGE_TYPES`, if the lag exceeds a declared `tau_max`, if a lagged edge
+            is undirected (``"--"``) or puts an arrowhead on its earlier endpoint alone, or if the parent class refuses
+            the edge, for example because it already exists.
 
         See Also
         --------
@@ -361,9 +366,16 @@ class _TimeSeriesCoreGraph(_CoreGraph):
         >>> G.get_edges()
         [(('A', -2), ('B', 0), '->')]
         """
+        if not isinstance(edge_type, str) or edge_type not in self.SUPPORTED_EDGE_TYPES:
+            raise ValueError(f"edge_type must be one of {self.SUPPORTED_EDGE_TYPES}. Got {(u, v, edge_type)}.")
         u, v, edge_type = self._normalize_edge(u, v, edge_type)
         self._validate_lag(-u[1])
         if u[1] != 0:
+            if edge_type == "--":
+                raise ValueError(
+                    f"The edge {u} -- {v} is undirected, but a lagged link is oriented by time. Use '->' from the "
+                    f"earlier endpoint."
+                )
             markers = self._to_markers((u, v, edge_type))
             if markers[u] == ">" and markers[v] != ">":
                 raise ValueError(
@@ -432,6 +444,84 @@ class _TimeSeriesCoreGraph(_CoreGraph):
         """
         u, v, edge_type = self._normalize_edge(u, v, edge_type)
         return super().has_edge(u, v, edge_type)
+
+    def get_edge_type(self, u: Hashable, v: Hashable) -> set[str]:
+        """
+        Returns the set of edge types connecting `u` and `v`, each read from `u`'s endpoint.
+
+        The endpoints may be written in any time frame, as in `has_edge`, and the types keep the order the endpoints
+        are given in.
+
+        Parameters
+        ----------
+        u, v : Hashable or tuple
+            ``(variable, time)`` pairs, or bare variable names, which stand for time 0.
+
+        Returns
+        -------
+        set of str
+            The edge type(s) between `u` and `v`, each oriented from `u` to `v`.
+
+        Raises
+        ------
+        ValueError
+            If there is no edge between `u` and `v`.
+
+        See Also
+        --------
+        has_edge : Whether a (typed) edge exists between two nodes.
+        get_marker : The endpoint marker at one end of an edge.
+
+        Examples
+        --------
+        >>> from pgmpy.base._timeseriesbase import _TimeSeriesCoreGraph
+        >>> G = _TimeSeriesCoreGraph(edge_list=[(("A", -1), ("B", 0), "->")])
+        >>> G.get_edge_type(("A", 4), ("B", 5))
+        {'->'}
+        >>> G.get_edge_type(("B", 5), ("A", 4))
+        {'<-'}
+        """
+        u, v = self._normalize_node(u), self._normalize_node(v)
+        shift = max(u[1], v[1])
+        return super().get_edge_type((u[0], u[1] - shift), (v[0], v[1] - shift))
+
+    def get_marker(self, u: Hashable, v: Hashable) -> str:
+        """
+        Returns the endpoint marker at `v` on the edge between `u` and `v`.
+
+        The endpoints may be written in any time frame, as in `has_edge`.
+
+        Parameters
+        ----------
+        u, v : Hashable or tuple
+            ``(variable, time)`` pairs, or bare variable names, which stand for time 0. The marker at `v` is returned.
+
+        Returns
+        -------
+        str
+            One of ``"-"`` (tail), ``">"`` (arrowhead), or ``"o"`` (circle).
+
+        Raises
+        ------
+        ValueError
+            If there is no edge between `u` and `v`, or the pair is joined by parallel edges.
+
+        See Also
+        --------
+        get_edge_type : The full edge type(s) between two nodes.
+
+        Examples
+        --------
+        >>> from pgmpy.base._timeseriesbase import _TimeSeriesCoreGraph
+        >>> G = _TimeSeriesCoreGraph(edge_list=[(("A", -1), ("B", 0), "->")])
+        >>> G.get_marker(("A", 4), ("B", 5))
+        '>'
+        >>> G.get_marker(("B", 5), ("A", 4))
+        '-'
+        """
+        u, v = self._normalize_node(u), self._normalize_node(v)
+        shift = max(u[1], v[1])
+        return super().get_marker((u[0], u[1] - shift), (v[0], v[1] - shift))
 
     def with_role(self, role: str, variables, inplace: bool = False):
         """
@@ -521,8 +611,8 @@ class _TimeSeriesCoreGraph(_CoreGraph):
         Returns
         -------
         list
-            The variable names, sorted by their string form. Sorting by ``str`` rather than natural order keeps mixed
-            types comparable, such as string names and the integer names `from_adjacency` gives by default.
+            The variable names: integer names first, in numeric order, so the names `from_adjacency` gives by default
+            come back as ``0, 1, ..., N - 1``; then every other name, sorted by its string form.
 
         Examples
         --------
@@ -530,7 +620,10 @@ class _TimeSeriesCoreGraph(_CoreGraph):
         >>> _TimeSeriesCoreGraph(edge_list=[(("B", -2), ("A", 0), "->"), (("B", -1), ("A", 0), "->")]).variables
         ['A', 'B']
         """
-        return sorted({var for var, _ in super().nodes()}, key=str)
+        return sorted(
+            {var for var, _ in super().nodes()},
+            key=lambda var: (0, var) if isinstance(var, (int, np.integer)) else (1, str(var)),
+        )
 
     def get_parents(self, nodes: Hashable) -> set:
         """
@@ -822,7 +915,9 @@ class _TimeSeriesCoreGraph(_CoreGraph):
             "<-o": "<o",
         }
         adj = np.asarray(adj)
-        if adj.ndim != 3 or adj.shape[0] != adj.shape[1]:
+        if adj.dtype.kind == "S":
+            adj = adj.astype(str)
+        if adj.ndim != 3 or adj.shape[0] != adj.shape[1] or adj.shape[2] == 0:
             raise ValueError(
                 f"Expected a three-dimensional array of shape (N, N, tau_max + 1), the third axis being "
                 f"the lag. Got shape {adj.shape}."
@@ -886,7 +981,7 @@ class _TimeSeriesCoreGraph(_CoreGraph):
 
         model = cls(edge_list=edge_list, tau_max=n_lags - 1)
         present = set(model.variables)
-        model.add_nodes_from([variable for variable in variables if variable not in present])
+        model.add_nodes_from([(variable, 0) for variable in variables if variable not in present])
         return model
 
     def to_adjacency(
@@ -960,6 +1055,11 @@ class _TimeSeriesCoreGraph(_CoreGraph):
         for u, v, tau, edge_type in self.get_edges(lag_relative=True):
             if edge_type not in to_mark:
                 raise ValueError(f"No tigramite mark for the edge type '{edge_type}'.")
+            if out[index[u], index[v], tau]:
+                raise ValueError(
+                    f"{u} and {v} have more than one link at lag {tau}. A tigramite array holds one mark per "
+                    f"variable pair and lag."
+                )
             out[index[u], index[v], tau] = to_mark[edge_type]
             if tau == 0:
                 markers = self._to_markers(((u, 0), (v, 0), edge_type))
@@ -1004,7 +1104,7 @@ class _TimeSeriesCoreGraph(_CoreGraph):
         """
         nodes = set(super().nodes()) if nodes is None else set(self._to_nodes(nodes))
         if missing := (nodes - set(super().nodes())):
-            raise ValueError(f"Nodes {sorted(missing)} not in graph.")
+            raise ValueError(f"Nodes {sorted(missing, key=str)} not in graph.")
 
         subgraph = self.__class__()
         subgraph._set_tau_max(self.tau_max if self._tau_max_fixed else None)

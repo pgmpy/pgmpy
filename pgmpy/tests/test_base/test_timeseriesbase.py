@@ -75,6 +75,8 @@ EQUIVALENT_FRAMES = [
     (("A", 0), ("B", 1)),
     (("A", 7), ("B", 8)),
     (("A", -100), ("B", -99)),
+    (("A", np.int64(-1)), ("B", np.int64(0))),
+    (("A", np.uint8(0)), ("B", np.uint8(1))),
 ]
 
 
@@ -124,11 +126,17 @@ class TestTimeseriesCoreGraph:
         with pytest.raises(ValueError, match="non-negative"):
             _TimeSeriesCoreGraph(tau_max=-1)
 
+        # a numpy integer is stored as an int, so tau_max + 1 cannot overflow
+        graph = _TimeSeriesCoreGraph(tau_max=np.uint8(255))
+        assert type(graph.tau_max) is int
+        assert graph.to_adjacency().shape == (0, 0, 256)
+
     @pytest.mark.parametrize(("u", "v"), EQUIVALENT_FRAMES)
     def test_add_edge_is_frame_independent(self, u, v):
         graph = _TimeSeriesCoreGraph(edge_list=[(u, v, "->")])
 
         assert set(graph.nodes()) == {("A", -1), ("B", 0)}
+        assert all(type(time) is int for _, time in graph.nodes())
         check_graph_status(graph, 2, ["A", "B"], 1, [("A", "B", 1, "->")], {})
 
     def test_add_edge(self):
@@ -172,12 +180,36 @@ class TestTimeseriesCoreGraph:
             graph.add_edge(("A", -1), ("B", 0), "<-")
         check_graph_status(graph, 0, [], 0, [], {})
 
+        # numpy integer times are not subtracted in their own type, so they cannot overflow
+        graph = _TimeSeriesCoreGraph(tau_max=300)
+        graph.add_edge(("A", np.int8(-128)), ("B", np.int8(100)), "->")
+        assert graph.get_edges(lag_relative=True) == [("A", "B", 228, "->")]
+        with pytest.raises(ValueError, match="points backwards in time"):
+            graph.add_edge(("A", np.int8(100)), ("B", np.int8(-100)), "->")
+
+        # fails: an edge type is checked as given, before the endpoints are turned round
+        with pytest.raises(ValueError, match="edge_type must be one of"):
+            _TimeSeriesCoreGraph().add_edge(("B", 0), ("A", -1), ">-extra")
+
     def test_add_node(self):
         graph = sample_graph1()
         graph.add_node(("C", 7))
 
         assert ("C", 0) in set(graph.nodes())
         assert graph.variables == ["A", "B", "C"]
+
+        # fails: a variable name that is None or unhashable
+        with pytest.raises(TypeError, match="hashable and not None"):
+            graph.add_node((None, 0))
+        with pytest.raises(TypeError, match="hashable and not None"):
+            graph.add_node(([1], 0))
+        with pytest.raises(TypeError, match="Got None"):
+            graph.add_node(None)
+
+        # `add_nodes_from` takes (node, attributes) pairs, whose attributes override the shared ones
+        graph = _TimeSeriesCoreGraph()
+        graph.add_nodes_from([("A", {"color": "red"}), ("B", 3)], color="blue")
+        assert dict(graph.nodes(data="color")) == {("A", 0): "red", ("B", 0): "blue"}
 
     def test_remove_edge(self):
         graph = sample_graph1()
@@ -196,6 +228,19 @@ class TestTimeseriesCoreGraph:
         assert not graph.has_edge(("B", 0), ("A", 0), "->")
 
         assert not graph.has_edge(("A", 0), ("C", 0))
+
+    def test_get_edge_type_and_get_marker(self):
+        graph = _TimeSeriesCoreGraph(edge_list=[(("A", -1), ("B", 0), "->")])
+
+        # located from any time frame, as in `has_edge`, keeping the order the endpoints are given in
+        assert graph.get_edge_type(("A", 4), ("B", 5)) == {"->"}
+        assert graph.get_edge_type(("B", 5), ("A", 4)) == {"<-"}
+        assert graph.get_marker(("A", 4), ("B", 5)) == ">"
+        assert graph.get_marker(("B", 5), ("A", 4)) == "-"
+
+        # fails: a link that is not there
+        with pytest.raises(ValueError, match="not in graph"):
+            graph.get_edge_type(("A", 0), ("B", 0))
 
     def test_get_lag(self):
 
@@ -218,6 +263,12 @@ class TestTimeseriesCoreGraph:
         lagged = graph.get_edges(lag=range(1, graph.tau_max + 1), lag_relative=True)
         assert sorted(lagged) == [("A", "A", 1, "->"), ("A", "B", 2, "->")]
 
+        # earlier endpoint first, even when networkx yields a symmetric edge the other way round
+        graph = _TimeSeriesCoreGraph()
+        graph.add_node(("B", 0))
+        graph.add_edge(("A", -1), ("B", 0), "<>")
+        assert graph.get_edges() == [(("A", -1), ("B", 0), "<>")]
+
     def test_get_parents_by_lag(self):
         graph = sample_graph1()
 
@@ -236,6 +287,14 @@ class TestTimeseriesCoreGraph:
     def test_variables(self):
 
         assert sample_graph1().variables == ["A", "B"]
+
+        # integer names in numeric order, not as strings
+        graph = _TimeSeriesCoreGraph(edge_list=[((2, -1), (10, 0), "->")])
+        assert graph.variables == [2, 10]
+
+        # mixed names: integers first, in numeric order, then the rest by their string form
+        graph = _TimeSeriesCoreGraph(edge_list=[(("b", -1), (2, 0), "->"), ((10, 0), ("a", 0), "->")])
+        assert graph.variables == [2, 10, "a", "b"]
 
     def test_get_parents_and_get_children(self):
 
@@ -312,6 +371,10 @@ class TestTimeseriesCoreGraph:
 
         subgraph = graph.get_subgraph([("A", -2)])
         assert subgraph.tau_max == 2
+
+        # fails: a node not in the graph, even when the missing names cannot be compared
+        with pytest.raises(ValueError, match="not in graph"):
+            graph.get_subgraph([("Z", 0), (1, 0)])
 
     def test_copy(self):
 
@@ -417,6 +480,10 @@ class TestTimeseriesCoreGraphRoles:
 
         assert sorted(graph.latents) == []
 
+        # with no variables, the role is cleared from every node
+        graph = _TimeSeriesCoreGraph(edge_list=[(("A", -1), ("B", 0), "->")], latents={"A", "B"})
+        assert graph.without_role(role="latents").latents == set()
+
     def test_role_is_not_inherited_by_later_nodes(self):
         """
         Test that a role marks the nodes present when it is set, as on every other pgmpy graph.
@@ -468,6 +535,15 @@ class TestTimeseriesCoreGraphAdjacency:
         with pytest.raises(TypeError, match="nodelist"):
             graph.to_adjacency(nodelist=[("A", 0)])
 
+        # fails: two links on one variable pair and lag, which a tigramite cell cannot both hold
+        graph = _TimeSeriesCoreGraph(edge_list=[(("A", 0), ("B", 0), "->"), (("A", 0), ("B", 0), "--")])
+        with pytest.raises(ValueError, match="more than one link at lag 0"):
+            graph.to_adjacency()
+
+        # fails: an edge type tigramite has no mark for
+        with pytest.raises(ValueError, match="No tigramite mark"):
+            _TimeSeriesCoreGraph(edge_list=[(("A", 0), ("B", 0), "oo")]).to_adjacency()
+
     def test_from_adjacency(self):
         array = np.zeros((2, 2, 2), dtype=int)
         array[0, 1, 0] = array[0, 1, 1] = 1
@@ -484,6 +560,24 @@ class TestTimeseriesCoreGraphAdjacency:
         array = np.zeros((3, 3, 1), dtype=int)
         array[0, 1, 0] = 1
         assert _TimeSeriesCoreGraph.from_adjacency(array, variables=["A", "B", "C"]).variables == ["A", "B", "C"]
+
+        # a tuple-valued name of a variable with no links is a name, not a (variable, time) pair
+        graph = _TimeSeriesCoreGraph.from_adjacency(
+            np.zeros((2, 2, 1), dtype=int), variables=[("site", 1), ("site", 2)]
+        )
+        assert graph.variables == [("site", 1), ("site", 2)]
+
+        # byte-string marks are read like text marks
+        array = np.full((2, 2, 2), b"", dtype="S3")
+        array[0, 1, 1] = b"-->"
+        assert _TimeSeriesCoreGraph.from_adjacency(array, variables=["A", "B"]).get_edges(lag_relative=True) == [
+            ("A", "B", 1, "->")
+        ]
+
+        # no variables is an empty graph, but no lag axis is an error
+        assert _TimeSeriesCoreGraph.from_adjacency(np.zeros((0, 0, 1), dtype=int)).variables == []
+        with pytest.raises(ValueError, match="three-dimensional array"):
+            _TimeSeriesCoreGraph.from_adjacency(np.zeros((2, 2, 0), dtype=int))
 
         # fails: the first two axes must agree
         with pytest.raises(ValueError, match=r"shape \(N, N, tau_max \+ 1\)"):
@@ -588,3 +682,8 @@ class TestTimeseriesCoreGraphAdjacency:
         indexed = _TimeSeriesCoreGraph.from_adjacency(graph.to_adjacency())
         assert indexed != graph
         assert indexed.variables == [0, 1]
+
+        # index-keyed names keep their axes past ten variables
+        array = np.full((11, 11, 2), "", dtype="<U3")
+        array[2, 10, 1] = "-->"
+        assert np.array_equal(_TimeSeriesCoreGraph.from_adjacency(array).to_adjacency(), array)
