@@ -3,62 +3,54 @@ from pgmpy.base._timeseriesbase import _TimeSeriesCoreGraph
 
 class TimeseriesDAG(_TimeSeriesCoreGraph):
     """
-    Directed acyclic graph over a stationary time series.
+    A class representing a Directed Acyclic Graph (DAG) over a stationary time series.
 
-    Each endpoint is a ``(variable, time)`` pair and only the lag between the endpoints of an edge is stored, so
-    the caller's time convention stops mattering at the boundary: ``(("A", -1), ("B", 0), "->")`` and
-    ``(("A", 0), ("B", 1), "->")`` are the same link. See
-    :class:`~pgmpy.base._timeseries_base._TimeseriesCoreGraph` for the storage layout.
+    Every node is a ``(variable, time)`` pair and every edge is directed (``"->"``). The same structure repeats at
+    every time step, so each link is stored once, with its lag. The graph is acyclic: a cycle within one time step is
+    refused, and a lagged edge always points forward in time.
 
-    Built on ``_TimeseriesCoreGraph``, restricted to directed edges via ``SUPPORTED_EDGE_TYPES``. The class holds
-    fully oriented structure only: a discovery algorithm that leaves some lag-0 links unoriented produces an
-    equivalence class, which is :class:`~pgmpy.base.TimeseriesPDAG`.
+    Built on :class:`~pgmpy.base._timeseriesbase._TimeSeriesCoreGraph`, restricted to directed edges via
+    ``SUPPORTED_EDGE_TYPES``. A structure whose contemporaneous links are not all oriented is a
+    :class:`~pgmpy.base.TimeseriesPDAG`.
 
     Parameters
     ----------
     edge_list : iterable of tuples, optional
-        Edges ``(u, v, edge_type)`` with ``edge_type`` one of ``"->"``, ``"<-"``.
+        Edges of the form ``(u, v, edge_type)`` with ``edge_type`` one of ``"->"``, ``"<-"``. Each endpoint is a
+        ``(variable, time)`` pair, or a bare variable name for time 0.
 
-    tau_max : int, optional
-        The maximum lag the graph accepts. If None, the largest lag among the stored nodes.
+    tau_max : int, optional (default: None)
+        The maximum lag the graph accepts. If None, it is the largest lag among the stored nodes.
 
-    exposures, outcomes, latents : set, optional
-        Role assignments, passed through to the base class.
+    latents : set, default=set()
+        Set of latent (unobserved) variables. Each item is a ``(variable, time)`` pair, or a bare variable name,
+        which marks every stored node of that variable.
 
-    roles : dict, optional
-        A mapping of role name to variables, passed through to the base class.
+    exposures, outcomes : set, default=set()
+        Treatment / response variables (causal-analysis roles), given as for `latents`.
+
+    roles : dict, optional (default: None)
+        A mapping of role name to node(s); equivalent to calling ``with_role`` for each entry.
 
     Examples
     --------
     >>> from pgmpy.base import TimeseriesDAG
-    >>> G = TimeseriesDAG(
-    ...     edge_list=[(("A", -1), ("A", 0), "->"), (("A", -2), ("B", 0), "->"), (("A", 0), ("B", 0), "->")]
-    ... )
+    >>> edges = [(("A", -1), ("A", 0), "->"), (("A", -2), ("B", 0), "->"), (("A", 0), ("B", 0), "->")]
+    >>> G = TimeseriesDAG(edge_list=edges)
     >>> G.tau_max
     2
-    >>> G.variables
-    ['A', 'B']
     >>> sorted(G.get_edges(lag_relative=True))
     [('A', 'A', 1, '->'), ('A', 'B', 0, '->'), ('A', 'B', 2, '->')]
     >>> G.get_parents_by_lag("B")
     {0: ['A'], 2: ['A']}
 
-    The same link written in a forward time frame reaches the same stored edge.
-
-    >>> H = TimeseriesDAG(edge_list=[(("A", 0), ("B", 1), "->")])
-    >>> H.get_edges(lag_relative=True)
-    [('A', 'B', 1, '->')]
-    >>> H.has_edge(("A", -1), ("B", 0))
-    True
-
-    A discovery algorithm's lagged array decodes directly.
+    A tigramite adjacency array, as returned by PCMCI, decodes directly.
 
     >>> import numpy as np
-    >>> arr = np.full((2, 2, 2), "", dtype="<U3")
-    >>> arr[0, 1, 1] = "-->"
-    >>> TimeseriesDAG.from_adjacency(arr, variables=["A", "B"]).get_edges(lag_relative=True)
+    >>> adj = np.full((2, 2, 2), "", dtype="<U3")
+    >>> adj[0, 1, 1] = "-->"
+    >>> TimeseriesDAG.from_adjacency(adj, variables=["A", "B"]).get_edges(lag_relative=True)
     [('A', 'B', 1, '->')]
-
     """
 
     SUPPORTED_EDGE_TYPES = frozenset(["->", "<-"])
