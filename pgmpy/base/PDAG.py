@@ -33,6 +33,12 @@ class PDAG(_CoreGraph):
     roles : dict, optional (default: None)
         A mapping of role name to node(s); equivalent to calling ``with_role`` for each entry.
 
+    Notes
+    -----
+    ``edges`` comes from the underlying undirected ``networkx.MultiGraph``. It lists the adjacent pairs, but the
+    order of the two nodes in a pair does not give the direction. Use ``get_edges``, ``directed_edges`` or
+    ``undirected_edges`` to read the edges with their directions.
+
     Examples
     --------
     >>> from pgmpy.base import PDAG
@@ -43,6 +49,14 @@ class PDAG(_CoreGraph):
     [('A', 'B')]
     >>> pdag.latents
     {'A'}
+
+    ``edges`` does not follow the direction of ``1 -> 0``, while ``get_edges`` does:
+
+    >>> pdag = PDAG(edge_list=[(0, 2, "--"), (1, 0, "->")])
+    >>> list(pdag.edges())
+    [(0, 2), (0, 1)]
+    >>> pdag.get_edges()
+    [(0, 2, '--'), (1, 0, '->')]
     """
 
     SUPPORTED_EDGE_TYPES = frozenset(["->", "<-", "--"])
