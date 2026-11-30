@@ -211,6 +211,12 @@ class TestTimeseriesCoreGraph:
         graph.add_nodes_from([("A", {"color": "red"}), ("B", 3)], color="blue")
         assert dict(graph.nodes(data="color")) == {("A", 0): "red", ("B", 0): "blue"}
 
+        # attribute keys that share a name with a parameter of `add_node` are stored like any other
+        graph = _TimeSeriesCoreGraph()
+        graph.add_nodes_from([("A", {"node": "sensor"}), ("B", {"node_for_adding": "probe"})])
+        assert graph.nodes[("A", 0)]["node"] == "sensor"
+        assert graph.nodes[("B", 0)]["node_for_adding"] == "probe"
+
     def test_remove_edge(self):
         graph = sample_graph1()
         graph.remove_edge(("A", 3), ("B", 5), "->")
@@ -268,6 +274,14 @@ class TestTimeseriesCoreGraph:
         graph.add_node(("B", 0))
         graph.add_edge(("A", -1), ("B", 0), "<>")
         assert graph.get_edges() == [(("A", -1), ("B", 0), "<>")]
+
+        # a lagged circle edge keeps the canonical "o-" type that inherited methods expect, while the lag-relative
+        # form still puts the earlier endpoint first
+        graph = _TimeSeriesCoreGraph(edge_list=[(("A", -1), ("B", 0), "-o")])
+        assert graph.get_edges() == [(("B", 0), ("A", -1), "o-")]
+        assert graph.get_unique_edge_types() == {"o-"}
+        assert graph.get_edges(lag_relative=True) == [("A", "B", 1, "-o")]
+        assert _TimeSeriesCoreGraph(edge_list=graph.get_edges()) == graph
 
     def test_get_parents_by_lag(self):
         graph = sample_graph1()
@@ -397,6 +411,15 @@ class TestTimeseriesCoreGraph:
         graph = _TimeSeriesCoreGraph(edge_list=[(("A", -3), ("B", 0), "->"), (("C", 0), ("B", 0), "->")])
         graph.remove_edge(("A", -3), ("B", 0), "->")
         assert graph.copy() == graph
+
+        # node attributes are copied too, deeply, at the nodes' stored times
+        graph = _TimeSeriesCoreGraph(edge_list=[(("A", -1), ("B", 0), "->")])
+        graph.add_nodes_from([(("A", -1), {"tags": ["lagged"]}), ("B", {"color": "red"})])
+        copied = graph.copy()
+        assert copied.nodes[("A", -1)]["tags"] == ["lagged"]
+        assert copied.nodes[("B", 0)]["color"] == "red"
+        copied.nodes[("A", -1)]["tags"].append("changed")
+        assert graph.nodes[("A", -1)]["tags"] == ["lagged"]
 
     def test_eq_and_hash(self):
         edges = [(("A", -2), ("B", 0), "->")]

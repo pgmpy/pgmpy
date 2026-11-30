@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import copy
 import itertools
 from collections.abc import Hashable, Iterable
 
@@ -264,7 +265,7 @@ class _TimeSeriesCoreGraph(_CoreGraph):
             resolved.extend(stored)
         return resolved
 
-    def add_node(self, node: Hashable, **attr) -> None:
+    def add_node(self, node: Hashable, /, **attr) -> None:
         """
         Add a node to the graph.
 
@@ -294,7 +295,7 @@ class _TimeSeriesCoreGraph(_CoreGraph):
         node = self._normalize_node(node)
         if not super().has_node(node):
             node = (node[0], 0)
-        super().add_node(node, **attr)
+        super().add_nodes_from([(node, attr)])
 
     def add_nodes_from(self, nodes: Iterable[Hashable], **attr) -> None:
         """
@@ -741,6 +742,12 @@ class _TimeSeriesCoreGraph(_CoreGraph):
         get_lag : The lag of one edge.
         to_adjacency : The edges as a tigramite array.
 
+        Notes
+        -----
+        The earlier endpoint comes first, except that with ``lag_relative=False`` an edge whose earlier-first type is
+        ``"-o"`` is given as ``_CoreGraph.get_edges`` gives it, later endpoint first with the canonical type ``"o-"``,
+        so that inherited methods only ever see canonical edge types.
+
         Examples
         --------
         >>> from pgmpy.base._timeseriesbase import _TimeSeriesCoreGraph
@@ -758,16 +765,19 @@ class _TimeSeriesCoreGraph(_CoreGraph):
             lags = {int(value) for value in lag}
         edges = []
         for u, v, edge_type in super().get_edges(data=True, edge_types=edge_types):
+            earlier, later, lag_type = u, v, edge_type
             if u[1] > v[1]:
                 markers = self._to_markers((u, v, edge_type))
-                u, v, edge_type = v, u, self._to_edge_type(v, u, markers)
-            edge_lag = -u[1]
+                earlier, later, lag_type = v, u, self._to_edge_type(v, u, markers)
+            edge_lag = -earlier[1]
             if lags is not None and edge_lag not in lags:
                 continue
             if lag_relative:
-                edges.append((u[0], v[0], edge_lag, edge_type) if data else (u[0], v[0], edge_lag))
-            else:
+                edges.append((earlier[0], later[0], edge_lag, lag_type) if data else (earlier[0], later[0], edge_lag))
+            elif lag_type == "-o":
                 edges.append((u, v, edge_type) if data else (u, v))
+            else:
+                edges.append((earlier, later, lag_type) if data else (earlier, later))
         return edges
 
     def get_lag(self, u: Hashable, v: Hashable) -> int:
@@ -1070,8 +1080,8 @@ class _TimeSeriesCoreGraph(_CoreGraph):
         """
         Returns a subgraph as an independent copy of the same class, filtered by nodes and/or edge types.
 
-        The returned graph keeps the requested nodes at their stored times, every edge between them of the requested
-        edge types, their roles, and a declared `tau_max`.
+        The returned graph keeps the requested nodes at their stored times with a deep copy of their attributes, roles
+        included, every edge between them of the requested edge types, and a declared `tau_max`.
 
         Parameters
         ----------
@@ -1108,16 +1118,12 @@ class _TimeSeriesCoreGraph(_CoreGraph):
 
         subgraph = self.__class__()
         subgraph._set_tau_max(self.tau_max if self._tau_max_fixed else None)
-        for node in super().nodes():
-            if node in nodes:
-                _CoreGraph.add_node(subgraph, node)
+        _CoreGraph.add_nodes_from(
+            subgraph, [(node, copy.deepcopy(attr)) for node, attr in super().nodes(data=True) if node in nodes]
+        )
         for u, v, edge_type in super().get_edges(data=True, edge_types=edge_types):
             if u in nodes and v in nodes:
                 subgraph.add_edge(u, v, edge_type=edge_type)
-
-        for role, variables in self.get_role_dict().items():
-            if retained := [node for node in variables if node in nodes]:
-                subgraph.with_role(role=role, variables=retained, inplace=True)
         return subgraph
 
     def __eq__(self, other) -> bool:
