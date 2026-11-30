@@ -1,6 +1,34 @@
+import itertools
+
+import networkx as nx
 import pytest
 
 from pgmpy.base import DAG, PDAG
+
+
+def v_structures(edges, pdag):
+    """The v-structures formed by the directed `edges`, using the adjacencies of `pdag`."""
+    graph = nx.DiGraph(edges)
+    return {
+        (frozenset((x, y)), node)
+        for node in graph
+        for x, y in itertools.combinations(graph.predecessors(node), 2)
+        if not pdag.has_edge(x, y)
+    }
+
+
+def brute_force_dags(pdag):
+    """All consistent extensions of `pdag`: orient every undirected edge both ways and keep the acyclic
+    orientations that have exactly the v-structures of `pdag`."""
+    undirected = sorted(pdag.undirected_edges)
+    directed = sorted(pdag.directed_edges)
+    pdag_v_structures = v_structures(directed, pdag)
+    dags = set()
+    for flips in itertools.product([False, True], repeat=len(undirected)):
+        edges = directed + [(v, u) if flip else (u, v) for (u, v), flip in zip(undirected, flips)]
+        if nx.is_directed_acyclic_graph(nx.DiGraph(edges)) and v_structures(edges, pdag) == pdag_v_structures:
+            dags.add(frozenset(edges))
+    return dags
 
 
 class TestPDAG:
@@ -506,6 +534,60 @@ class TestPDAG:
             frozenset(("D", "A")),
         }
         assert len(dag.edges()) == 4  # acyclic orientation, nothing dropped
+
+    def test_enumerate_dags_paper_example(self):
+        # The CPDAG and its six DAGs from Figure 1 of Wienöbst et al. (2023).
+        pdag = PDAG(
+            [("a", "c", "--"), ("c", "f", "--"), ("b", "e", "--")]
+            + [("d", "a", "->"), ("d", "c", "->"), ("d", "f", "->"), ("b", "d", "->"), ("g", "d", "->")],
+            latents=["g"],
+            roles={"exposures": "a", "outcomes": "f"},
+        )
+        fixed = {("d", "a"), ("d", "c"), ("d", "f"), ("b", "d"), ("g", "d")}
+        expected = {
+            frozenset(fixed | set(acf) | {be})
+            for acf in [{("a", "c"), ("c", "f")}, {("c", "a"), ("c", "f")}, {("c", "a"), ("f", "c")}]
+            for be in [("b", "e"), ("e", "b")]
+        }
+
+        dags = list(pdag.enumerate_dags())
+        assert all(isinstance(dag, DAG) for dag in dags)
+        assert len(dags) == 6
+        assert {frozenset(dag.edges()) for dag in dags} == expected
+        for dag in dags:
+            assert set(dag.nodes()) == set(pdag.nodes())
+            assert dag.latents == {"g"}
+            assert dag.exposures == {"a"} and dag.outcomes == {"f"}
+
+        assert [frozenset(dag.edges()) for dag in pdag.enumerate_dags(max_dags=2)] == [
+            frozenset(dag.edges()) for dag in dags[:2]
+        ]
+        assert list(pdag.enumerate_dags(max_dags=0)) == []
+
+    def test_enumerate_dags_matches_brute_force(self):
+        path = PDAG([(i, i + 1, "--") for i in range(4)])
+        clique = PDAG([(u, v, "--") for u, v in itertools.combinations(range(4), 2)])
+        four_cycle = PDAG([(0, 1, "--"), (1, 2, "--"), (2, 3, "--"), (3, 0, "--")])
+        background_knowledge = PDAG([(0, 1, "->"), (1, 2, "--"), (0, 2, "--"), (2, 3, "--")])
+        # Every orientation of 3 - 4 - 1 closes the cycle 1 -> 2 -> 3 or adds a v-structure. With this edge order,
+        # `to_dag` returns a cyclic graph with the same (empty) set of v-structures.
+        no_extension = PDAG([(2, 3, "->"), (3, 4, "--"), (1, 4, "--"), (1, 2, "->")])
+        cases = [path, clique, four_cycle, background_knowledge, no_extension]
+        for seed in range(15):
+            cpdag = DAG.get_random(n_nodes=6, edge_prob=0.5, rng=seed).to_pdag()
+            cases.append(cpdag)
+            if cpdag.undirected_edges:
+                cases.append(cpdag.orient_undirected_edge(*min(cpdag.undirected_edges)))
+
+        for pdag in cases:
+            dags = [frozenset(dag.edges()) for dag in pdag.enumerate_dags()]
+            assert len(dags) == len(set(dags))
+            assert set(dags) == brute_force_dags(pdag)
+
+        assert len(brute_force_dags(path)) == 5
+        assert len(brute_force_dags(clique)) == 24
+        assert brute_force_dags(four_cycle) == set()
+        assert brute_force_dags(no_extension) == set()
 
     def test_pdag_equality(self):
         """
