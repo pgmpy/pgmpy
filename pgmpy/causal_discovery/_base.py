@@ -133,7 +133,11 @@ class BaseCausalDiscovery(BaseEstimator, BaseObject):
         if estimator is not None:
             tags = type(self).get_class_tags()
             tags.update(
-                {key: value for key, value in estimator.get_tags().items() if key != "name" and value is not None}
+                {
+                    key: value
+                    for key, value in estimator.get_tags().items()
+                    if key not in ("name", "capability:missing_values") and value is not None
+                }
             )
             self.set_tags(**tags)
 
