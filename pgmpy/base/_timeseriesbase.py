@@ -536,6 +536,11 @@ class _TimeSeriesCoreGraph(_CoreGraph):
         """
         Returns the parents of a node, or the union of parents over an iterable of nodes.
 
+        Only stored parents are returned. Parents are stored only for nodes at time 0, so a lagged node such as
+        ``(variable, -1)`` has no stored parents, though stationarity implies it has the same parents as
+        ``(variable, 0)``, one step earlier. To get them, ask at time 0, or use `get_parents_by_lag`. A bare variable
+        name therefore gives the parents of its time-0 node.
+
         Parameters
         ----------
         nodes : Hashable, tuple, or iterable of those
@@ -563,6 +568,8 @@ class _TimeSeriesCoreGraph(_CoreGraph):
         >>> G = _TimeSeriesCoreGraph(edge_list=[(("A", -1), ("B", 0), "->"), (("C", 0), ("B", 0), "->")])
         >>> sorted(G.get_parents(("B", 0)))
         [('A', -1), ('C', 0)]
+        >>> sorted(G.get_parents(("A", -1)))
+        []
         """
         return super().get_parents(self._to_nodes(nodes))
 

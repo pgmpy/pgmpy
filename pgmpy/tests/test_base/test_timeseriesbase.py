@@ -245,6 +245,8 @@ class TestTimeseriesCoreGraph:
         assert graph.get_parents(("B", 0)) == {("A", 0), ("A", -2)}
         assert graph.get_children(("A", -1)) == {("A", 0)}
 
+        assert graph.get_parents(("A", -1)) == set()
+
         # several nodes
         assert graph.get_parents([("B", 0), ("A", 0)]) == {("A", 0), ("A", -2), ("A", -1)}
         assert graph.get_children([("A", -1), ("A", -2)]) == {("A", 0), ("B", 0)}
