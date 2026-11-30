@@ -12,17 +12,54 @@ class _TimeSeriesCoreGraph(_CoreGraph):
     """
     Base class for all time-series graph types in pgmpy.
 
-    This class generalizes over a *node* vocabulary: every endpoint is a ``(variable, time)`` pair, and the
-    invariants are stated in terms of lags rather than endpoint markers. Subclasses (e.g. ``TimeseriesDAG``,
-    ``TimeseriesPDAG``) are expected to declare their own ``SUPPORTED_EDGE_TYPES`` exactly as the static
-    classes do.
+    This class provides a representation of stationary time-series graphs, where the same causal structure repeats at
+    every time step. Every node is a ``(variable, time)`` pair, and each link is stored once, in a lag-relative frame:
+    the later endpoint at time 0 and the earlier one at ``-lag``. All specific time-series graph classes (e.g.,
+    `TimeseriesDAG`, `TimeseriesPDAG`) inherit from `_TimeSeriesCoreGraph`, and are expected to define their own
+    `SUPPORTED_EDGE_TYPES` to restrict the kinds of edges they can store, exactly as the static graph classes do.
 
     Parameters
     ----------
-    tau_max : int, optional (default: inferred)
-        The maximum lag the graph accepts. If None, it starts at 0 and grows to fit whatever is added.
+    edge_list : iterable of tuples, optional
+        A list or iterable of edges of the form [(u, v, edge_type), ... ] to add at initialization. Each endpoint is a
+        ``(variable, time)`` pair, or a bare variable name, which stands for time 0. Times may be written in any frame:
+        only the lag between the two endpoints is stored.
 
-    Docs in is progress.
+    tau_max : int, optional (default: None)
+        The maximum lag the graph accepts. If None, it is the largest lag among the stored nodes. If given, adding an
+        edge with a larger lag raises a ``ValueError``.
+
+    exposures : set, optional (default: None)
+        Set of exposure variables in the graph. A ``(variable, time)`` pair marks that one node; a bare variable name
+        marks every stored node of that variable.
+
+    outcomes : set, optional (default: None)
+        Set of outcome variables in the graph, given as for `exposures`.
+
+    latents : set, optional (default: None)
+        Set of latent variables in the graph, given as for `exposures`.
+
+    roles : dict, optional (default: None)
+        A dictionary mapping roles to node names, given as for `exposures`.
+
+    Notes
+    -----
+    **Lag-relative storage.**
+
+    ``(("A", 3), ("B", 5), "->")`` and ``(("A", -2), ("B", 0), "->")`` describe the same link, A causing B two steps
+    later, and both are stored as ``(("A", -2), ("B", 0), "->")``. A lagged edge with an arrowhead on its earlier
+    endpoint alone would make the present cause the past, and is refused.
+
+    Examples
+    --------
+    >>> from pgmpy.base._timeseriesbase import _TimeSeriesCoreGraph
+    >>> G = _TimeSeriesCoreGraph(edge_list=[(("A", 3), ("B", 4), "->"), (("A", 0), ("B", 0), "->")])
+    >>> sorted(G.nodes())
+    [('A', -1), ('A', 0), ('B', 0)]
+    >>> G.tau_max
+    1
+    >>> sorted(G.get_edges(lag_relative=True))
+    [('A', 'B', 0, '->'), ('A', 'B', 1, '->')]
     """
 
     def __init__(
@@ -46,6 +83,21 @@ class _TimeSeriesCoreGraph(_CoreGraph):
         )
 
     def _set_tau_max(self, tau_max: int | None) -> None:
+        """
+        Validates `tau_max` and records whether it was declared.
+
+        Parameters
+        ----------
+        tau_max : int or None
+            A non-negative integer, or None to have `tau_max` computed from the stored nodes.
+
+        Raises
+        ------
+        TypeError
+            If `tau_max` is not an integer.
+        ValueError
+            If `tau_max` is negative.
+        """
         if tau_max is not None:
             if isinstance(tau_max, bool) or not isinstance(tau_max, (int, np.integer)):
                 raise TypeError(f"tau_max must be an integer, got {type(tau_max)}")
@@ -58,19 +110,39 @@ class _TimeSeriesCoreGraph(_CoreGraph):
     @property
     def tau_max(self) -> int:
         """
-        Returns the maximum lag (tau_max) for the time series graph.
+        Returns the maximum lag of the graph.
+
+        Returns
+        -------
+        int
+            The declared `tau_max` or, if none was declared, the largest lag among the stored nodes.
+
         Examples
         --------
-        >>> from pgmpy.base import TimeseriesDAG
-        >>> TimeseriesDAG(edge_list=[(("A", -3), ("B", 0), "->")]).tau_max
+        >>> from pgmpy.base._timeseriesbase import _TimeSeriesCoreGraph
+        >>> _TimeSeriesCoreGraph(edge_list=[(("A", -3), ("B", 0), "->")]).tau_max
         3
-
+        >>> _TimeSeriesCoreGraph(edge_list=[(("A", -1), ("B", 0), "->")], tau_max=4).tau_max
+        4
         """
         if self._tau_max_fixed:
             return self._tau_max
         return max((-time for _, time in super().nodes()), default=0)
 
     def _validate_lag(self, lag: int) -> None:
+        """
+        Raises if `lag` exceeds a declared `tau_max`. An undeclared `tau_max` accepts any lag.
+
+        Parameters
+        ----------
+        lag : int
+            The lag of the edge being added.
+
+        Raises
+        ------
+        ValueError
+            If `tau_max` was declared and `lag` is larger.
+        """
         if self._tau_max_fixed and lag > self._tau_max:
             raise ValueError(
                 f"Lag {lag} exceeds the maximum lag (tau_max) of {self._tau_max}. "
@@ -80,14 +152,24 @@ class _TimeSeriesCoreGraph(_CoreGraph):
     @staticmethod
     def _normalize_node(node) -> tuple:
         """
-        Examples
-        --------
-        >>> from pgmpy.base import TimeseriesDAG
-        >>> G = TimeseriesDAG()
-        >>> G._normalize_node("A")
-        ('A', 0)
-        >>> G._normalize_node(("A", 7))
-        ('A', 7)
+        Converts a node to a ``(variable, time)`` pair.
+
+        Parameters
+        ----------
+        node : Hashable, tuple, or object with ``to_tuple``
+            A ``(variable, time)`` pair, a ``DynamicNode``, or a bare variable name, which becomes ``(name, 0)``.
+
+        Returns
+        -------
+        tuple
+            The ``(variable, time)`` pair.
+
+        Raises
+        ------
+        ValueError
+            If a tuple or list does not have exactly two elements.
+        TypeError
+            If the time is not an integer, or the variable is None or unhashable.
         """
 
         if hasattr(node, "to_tuple"):
@@ -107,12 +189,23 @@ class _TimeSeriesCoreGraph(_CoreGraph):
 
     def _normalize_edge(self, u, v, edge_type: str | None) -> tuple:
         """
-        Examples
-        --------
-        >>> from pgmpy.base import TimeseriesDAG
-        >>> G = TimeseriesDAG()
-        >>> G._normalize_edge(("A", 41), ("B", 42), "->")[:2]
-        (('A', -1), ('B', 0))
+        Converts an edge to its stored form ``((u_variable, -lag), (v_variable, 0), edge_type)``.
+
+        The endpoints may be written in any time frame and in either order. An edge written from the later endpoint to
+        the earlier one is turned round, and its edge type is flipped to match.
+
+        Parameters
+        ----------
+        u, v : Hashable or tuple
+            The endpoints, as accepted by `_normalize_node`.
+
+        edge_type : str or None
+            The edge type as written from `u` to `v`, or None to match any edge type.
+
+        Returns
+        -------
+        tuple
+            ``(earlier_node, later_node, edge_type)``, with the later node at time 0.
         """
 
         u, v = self._normalize_node(u), self._normalize_node(v)
@@ -127,14 +220,26 @@ class _TimeSeriesCoreGraph(_CoreGraph):
 
     def _to_nodes(self, nodes) -> list:
         """
-        Examples
-        --------
-        >>> from pgmpy.base import TimeseriesDAG
-        >>> G = TimeseriesDAG(edge_list=[(("A", -1), ("A", 0), "->"), (("A", 0), ("B", 0), "->")])
-        >>> sorted(G._to_nodes("A"))
-        [('A', -1), ('A', 0)]
-        >>> G._to_nodes([("A", -1), "B"])
-        [('A', -1), ('B', 0)]
+        Resolves a node argument to the stored nodes it names.
+
+        A ``(variable, time)`` tuple is that node, and a bare variable name is every stored node of that variable. A
+        list is always a collection, never a node, so that ``[2, 0]`` means the variables 2 and 0 when variable names
+        are integers, as they are by default from `from_adjacency`.
+
+        Parameters
+        ----------
+        nodes : Hashable, tuple, or iterable of those
+            One node or variable name, or several.
+
+        Returns
+        -------
+        list
+            The ``(variable, time)`` nodes named.
+
+        Raises
+        ------
+        ValueError
+            If a bare variable name matches no node in the graph.
         """
 
         def is_node(target) -> bool:
@@ -161,12 +266,29 @@ class _TimeSeriesCoreGraph(_CoreGraph):
 
     def add_node(self, node: Hashable, **attr) -> None:
         """
+        Add a node to the graph.
+
+        A node added on its own is placed at time 0, whatever time is written, unless that exact node is already in the
+        graph. Nodes at other times are created by `add_edge`, as the earlier endpoint of a lagged edge.
+
+        Parameters
+        ----------
+        node : Hashable or tuple
+            A ``(variable, time)`` pair or a bare variable name.
+
+        attr : keyword arguments, optional
+            Attributes to set or update, as in the parent class.
+
+        Returns
+        -------
+        None
+
         Examples
         --------
-        >>> from pgmpy.base import TimeseriesDAG
-        >>> G = TimeseriesDAG()
-        >>> G.add_node(("A", -2))
-        >>> sorted(G.nodes())
+        >>> from pgmpy.base._timeseriesbase import _TimeSeriesCoreGraph
+        >>> G = _TimeSeriesCoreGraph()
+        >>> G.add_node(("A", -3))
+        >>> list(G.nodes())
         [('A', 0)]
         """
         node = self._normalize_node(node)
@@ -175,18 +297,69 @@ class _TimeSeriesCoreGraph(_CoreGraph):
         super().add_node(node, **attr)
 
     def add_nodes_from(self, nodes: Iterable[Hashable], **attr) -> None:
+        """
+        Add multiple nodes to the graph, each as in `add_node`.
+
+        Parameters
+        ----------
+        nodes : iterable
+            ``(variable, time)`` pairs or bare variable names.
+
+        attr : keyword arguments, optional
+            Shared attributes to set or update.
+
+        Returns
+        -------
+        None
+
+        Examples
+        --------
+        >>> from pgmpy.base._timeseriesbase import _TimeSeriesCoreGraph
+        >>> G = _TimeSeriesCoreGraph()
+        >>> G.add_nodes_from(["A", ("B", 2)])
+        >>> sorted(G.nodes())
+        [('A', 0), ('B', 0)]
+        """
         for node in nodes:
             self.add_node(node, **attr)
 
     def add_edge(self, u: Hashable, v: Hashable, edge_type: str) -> None:
         """
+        Add an edge between u and v.
+
+        The endpoints may be written in any time frame: only the lag between them is stored, with the later endpoint at
+        time 0. The nodes are added automatically if they are not already in the graph.
+
+        Parameters
+        ----------
+        u, v : Hashable or tuple
+            ``(variable, time)`` pairs, or bare variable names, which stand for time 0.
+
+        edge_type : str
+            Must be one of the values in `SUPPORTED_EDGE_TYPES`. This argument is required.
+
+        Returns
+        -------
+        None
+
+        Raises
+        ------
+        ValueError
+            If the lag exceeds a declared `tau_max`, if a lagged edge puts an arrowhead on its earlier endpoint alone,
+            or if the parent class refuses the edge, for example because it already exists.
+
+        See Also
+        --------
+        remove_edge : Remove an edge, written in any time frame.
+        get_lag : The lag of an edge.
+
         Examples
         --------
-        >>> from pgmpy.base import TimeseriesDAG
-        >>> G = TimeseriesDAG(tau_max=2)
-        >>> G.add_edge(("A", 41), ("B", 42), "->")
+        >>> from pgmpy.base._timeseriesbase import _TimeSeriesCoreGraph
+        >>> G = _TimeSeriesCoreGraph()
+        >>> G.add_edge(("A", 3), ("B", 5), "->")
         >>> G.get_edges()
-        [(('A', -1), ('B', 0), '->')]
+        [(('A', -2), ('B', 0), '->')]
         """
         u, v, edge_type = self._normalize_edge(u, v, edge_type)
         self._validate_lag(-u[1])
@@ -201,11 +374,29 @@ class _TimeSeriesCoreGraph(_CoreGraph):
 
     def remove_edge(self, u: Hashable, v: Hashable, edge_type: str) -> None:
         """
+        Remove an edge between u and v.
+
+        Parameters
+        ----------
+        u, v : Hashable or tuple
+            The endpoints, in any time frame, as in `add_edge`.
+
+        edge_type : str
+            The edge type as written from `u` to `v`. This argument is required.
+
+        Returns
+        -------
+        None
+
+        See Also
+        --------
+        add_edge : Add an edge, written in any time frame.
+
         Examples
         --------
-        >>> from pgmpy.base import TimeseriesDAG
-        >>> G = TimeseriesDAG(edge_list=[(("A", -1), ("B", 0), "->")])
-        >>> G.remove_edge(("A", 4), ("B", 5), "->")
+        >>> from pgmpy.base._timeseriesbase import _TimeSeriesCoreGraph
+        >>> G = _TimeSeriesCoreGraph(edge_list=[(("A", -2), ("B", 0), "->")])
+        >>> G.remove_edge(("A", 5), ("B", 7), "->")
         >>> G.get_edges()
         []
         """
@@ -214,28 +405,108 @@ class _TimeSeriesCoreGraph(_CoreGraph):
 
     def has_edge(self, u: Hashable, v: Hashable, edge_type: str | None = None) -> bool:
         """
+        Returns True if the graph has an edge between nodes u and v.
+
+        Parameters
+        ----------
+        u, v : Hashable or tuple
+            The endpoints, in any time frame, as in `add_edge`.
+
+        edge_type : str, optional (default: None)
+            The edge type as written from `u` to `v`. If None, an edge of any type counts.
+
+        Returns
+        -------
+        bool
+
         Examples
         --------
-        >>> from pgmpy.base import TimeseriesDAG
-        >>> G = TimeseriesDAG(edge_list=[(("A", -1), ("B", 0), "->")])
-        >>> G.has_edge(("A", 10), ("B", 11))
+        >>> from pgmpy.base._timeseriesbase import _TimeSeriesCoreGraph
+        >>> G = _TimeSeriesCoreGraph(edge_list=[(("A", -1), ("B", 0), "->")])
+        >>> G.has_edge(("A", 4), ("B", 5))
         True
+        >>> G.has_edge(("A", -1), ("B", 0), "->")
+        True
+        >>> G.has_edge(("B", 0), ("A", -1), "->")
+        False
         """
         u, v, edge_type = self._normalize_edge(u, v, edge_type)
         return super().has_edge(u, v, edge_type)
 
     def with_role(self, role: str, variables, inplace: bool = False):
         """
+        Return a new graph with the specified role assigned to nodes or to whole variables.
+
+        A ``(variable, time)`` pair marks that one node; a bare variable name marks every node the variable has when the
+        role is assigned. A node added afterwards does not get the role.
+
+        Parameters
+        ----------
+        role : str
+            The name of the role to assign, e.g., "exposures", "outcomes", "latents".
+
+        variables : Hashable, tuple, or iterable of those
+            Nodes, bare variable names, or a mixture.
+
+        inplace : bool, optional (default: False)
+            If True, modifies the current graph in place and returns None.
+
+        Returns
+        -------
+        graph of same type as self, or None
+            A new instance with the role assigned, or None if `inplace` is True.
+
+        Raises
+        ------
+        ValueError
+            If a bare variable name matches no node in the graph.
+
+        See Also
+        --------
+        without_role : Remove a role, given in the same way.
+
         Examples
         --------
-        >>> from pgmpy.base import TimeseriesDAG
-        >>> G = TimeseriesDAG(edge_list=[(("A", -1), ("A", 0), "->")], latents={"A"})
-        >>> sorted(G.latents)
+        >>> from pgmpy.base._timeseriesbase import _TimeSeriesCoreGraph
+        >>> G = _TimeSeriesCoreGraph(edge_list=[(("A", -1), ("A", 0), "->")])
+        >>> sorted(G.with_role(role="latents", variables="A").latents)
         [('A', -1), ('A', 0)]
+        >>> sorted(G.with_role(role="latents", variables=[("A", -1)]).latents)
+        [('A', -1)]
         """
         return super().with_role(role=role, variables=self._to_nodes(variables), inplace=inplace)
 
     def without_role(self, role: str, variables=None, inplace: bool = False):
+        """
+        Return a new graph with the specified role removed from nodes or from whole variables.
+
+        Parameters
+        ----------
+        role : str
+            The name of the role to remove, e.g., "exposures", "outcomes", "latents".
+
+        variables : Hashable, tuple, or iterable of those, optional (default: all nodes with the role)
+            Nodes or bare variable names, as in `with_role`. If None, the role is removed from every node.
+
+        inplace : bool, optional (default: False)
+            If True, modifies the current graph in place and returns None.
+
+        Returns
+        -------
+        graph of same type as self, or None
+            A new instance with the role removed, or None if `inplace` is True.
+
+        See Also
+        --------
+        with_role : Assign a role, given in the same way.
+
+        Examples
+        --------
+        >>> from pgmpy.base._timeseriesbase import _TimeSeriesCoreGraph
+        >>> G = _TimeSeriesCoreGraph(edge_list=[(("A", -1), ("A", 0), "->")], latents={"A"})
+        >>> sorted(G.without_role(role="latents", variables=[("A", 0)]).latents)
+        [('A', -1)]
+        """
         if variables is None:
             return super().without_role(role=role, variables=None, inplace=inplace)
         return super().without_role(role=role, variables=self._to_nodes(variables), inplace=inplace)
@@ -243,42 +514,94 @@ class _TimeSeriesCoreGraph(_CoreGraph):
     @property
     def variables(self) -> list:
         """
-        Returns the list of distinct variable names, with times dropped and duplicates removed.
+        Returns the variable names in the graph, each once, whatever times it is stored at.
+
+        The order also fixes the row and column order of the array `to_adjacency` returns.
 
         Returns
         -------
         list
-            List of variables in the time series graph. Sorting by ``str`` rather than natural order keeps
-            mixed types comparable.
+            The variable names, sorted by their string form. Sorting by ``str`` rather than natural order keeps mixed
+            types comparable, such as string names and the integer names `from_adjacency` gives by default.
+
         Examples
         --------
-        >>> from pgmpy.base import TimeseriesDAG
-        >>> TimeseriesDAG(edge_list=[(("B", -1), ("A", 0), "->")]).variables
+        >>> from pgmpy.base._timeseriesbase import _TimeSeriesCoreGraph
+        >>> _TimeSeriesCoreGraph(edge_list=[(("B", -2), ("A", 0), "->"), (("B", -1), ("A", 0), "->")]).variables
         ['A', 'B']
         """
         return sorted({var for var, _ in super().nodes()}, key=str)
 
     def get_parents(self, nodes: Hashable) -> set:
         """
+        Returns the parents of a node, or the union of parents over an iterable of nodes.
+
+        Parameters
+        ----------
+        nodes : Hashable, tuple, or iterable of those
+            A ``(variable, time)`` pair, a bare variable name, or a list/set of them. A bare name stands for every
+            stored node of that variable.
+
+        Returns
+        -------
+        nodes : set
+            Set of parent nodes, as ``(variable, time)`` pairs.
+
+        Raises
+        ------
+        ValueError
+            If a node is not in the graph, or a bare variable name matches no node.
+
+        See Also
+        --------
+        get_children : Child nodes.
+        get_parents_by_lag : The parents of a variable, grouped by lag.
+
         Examples
         --------
-        >>> from pgmpy.base import TimeseriesDAG
-        >>> G = TimeseriesDAG(edge_list=[(("A", -1), ("B", 0), "->")])
+        >>> from pgmpy.base._timeseriesbase import _TimeSeriesCoreGraph
+        >>> G = _TimeSeriesCoreGraph(edge_list=[(("A", -1), ("B", 0), "->"), (("C", 0), ("B", 0), "->")])
         >>> sorted(G.get_parents(("B", 0)))
-        [('A', -1)]
+        [('A', -1), ('C', 0)]
         """
         return super().get_parents(self._to_nodes(nodes))
 
     def get_children(self, nodes: Hashable) -> set:
         """
+        Returns the children of a node, or the union of children over an iterable of nodes.
+
+        Only stored children are returned. The children of a node at time 0 are its same-time children; its effects at
+        later times are implied by stationarity, and appear as the children of its lagged nodes. A bare variable name
+        returns both.
+
+        Parameters
+        ----------
+        nodes : Hashable, tuple, or iterable of those
+            A ``(variable, time)`` pair, a bare variable name, or a list/set of them. A bare name stands for every
+            stored node of that variable.
+
+        Returns
+        -------
+        nodes : set
+            Set of child nodes, as ``(variable, time)`` pairs.
+
+        Raises
+        ------
+        ValueError
+            If a node is not in the graph, or a bare variable name matches no node.
+
+        See Also
+        --------
+        get_parents : Parent nodes.
+
         Examples
         --------
-        >>> from pgmpy.base import TimeseriesDAG
-        >>> G = TimeseriesDAG(edge_list=[(("A", -1), ("B", 0), "->")])
-        >>> sorted(G.get_children(("A", -1)))
-        [('B', 0)]
+        >>> from pgmpy.base._timeseriesbase import _TimeSeriesCoreGraph
+        >>> G = _TimeSeriesCoreGraph(edge_list=[(("A", -1), ("B", 0), "->"), (("A", 0), ("C", 0), "->")])
+        >>> sorted(G.get_children(("A", 0)))
+        [('C', 0)]
         >>> sorted(G.get_children("A"))
-        [('B', 0)]
+        [('B', 0), ('C', 0)]
         """
         return super().get_children(self._to_nodes(nodes))
 
@@ -290,14 +613,42 @@ class _TimeSeriesCoreGraph(_CoreGraph):
         lag_relative: bool = False,
     ) -> list[tuple]:
         """
+        Retrieve the edges of the graph, optionally filtered by edge type and lag.
+
+        Parameters
+        ----------
+        data : bool, optional (default: True)
+            If True, the edge type is included in each tuple.
+
+        edge_types : iterable of str, optional (default: all)
+            If given, only edges of these types are returned.
+
+        lag : int or iterable of int, optional (default: all)
+            If given, only edges at these lags are returned: ``lag=0`` gives the contemporaneous edges, and
+            ``lag=range(1, G.tau_max + 1)`` the lagged ones.
+
+        lag_relative : bool, optional (default: False)
+            If False, each edge is ``(u, v, edge_type)`` with ``(variable, time)`` nodes, as stored. If True, each edge
+            is ``(u_variable, v_variable, lag, edge_type)``, the form in which tigramite reports links.
+
+        Returns
+        -------
+        list
+            A list of edge tuples, in the form chosen by `data` and `lag_relative`.
+
+        See Also
+        --------
+        get_lag : The lag of one edge.
+        to_adjacency : The edges as a tigramite array.
+
         Examples
         --------
-        >>> from pgmpy.base import TimeseriesDAG
-        >>> G = TimeseriesDAG(edge_list=[(("A", -1), ("B", 0), "->"), (("B", 0), ("C", 0), "->")])
-        >>> sorted(G.get_edges(lag_relative=True))
-        [('A', 'B', 1, '->'), ('B', 'C', 0, '->')]
-        >>> sorted(G.get_edges(lag=0, lag_relative=True))
-        [('B', 'C', 0, '->')]
+        >>> from pgmpy.base._timeseriesbase import _TimeSeriesCoreGraph
+        >>> G = _TimeSeriesCoreGraph(edge_list=[(("A", -1), ("B", 0), "->"), (("A", 0), ("B", 0), "->")])
+        >>> sorted(G.get_edges())
+        [(('A', -1), ('B', 0), '->'), (('A', 0), ('B', 0), '->')]
+        >>> G.get_edges(lag=1, lag_relative=True)
+        [('A', 'B', 1, '->')]
         """
         if lag is None:
             lags = None
@@ -321,10 +672,31 @@ class _TimeSeriesCoreGraph(_CoreGraph):
 
     def get_lag(self, u: Hashable, v: Hashable) -> int:
         """
+        Returns the lag of the edge between u and v.
+
+        Parameters
+        ----------
+        u, v : Hashable or tuple
+            The endpoints, in any time frame and in either order.
+
+        Returns
+        -------
+        int
+            The number of time steps between the two endpoints.
+
+        Raises
+        ------
+        ValueError
+            If the graph has no edge between `u` and `v` at that lag.
+
+        See Also
+        --------
+        get_edges : All edges, with their lags if ``lag_relative=True``.
+
         Examples
         --------
-        >>> from pgmpy.base import TimeseriesDAG
-        >>> G = TimeseriesDAG(edge_list=[(("A", -2), ("B", 0), "->")])
+        >>> from pgmpy.base._timeseriesbase import _TimeSeriesCoreGraph
+        >>> G = _TimeSeriesCoreGraph(edge_list=[(("A", -2), ("B", 0), "->")])
         >>> G.get_lag(("A", 5), ("B", 7))
         2
         """
@@ -335,12 +707,39 @@ class _TimeSeriesCoreGraph(_CoreGraph):
 
     def get_parents_by_lag(self, variable: Hashable) -> dict[int, list]:
         """
+        Returns the parents of a variable, grouped by lag.
+
+        For each lag, this lists the variables at that distance in the past that are parents of `variable` at time 0.
+
+        Parameters
+        ----------
+        variable : Hashable
+            A variable name. A ``(variable, time)`` pair is also accepted, and only its variable is used.
+
+        Returns
+        -------
+        dict
+            A mapping from lag to the sorted list of parent variables at that lag. A variable stored only as a lagged
+            parent has no parents, and gives ``{}``.
+
+        Raises
+        ------
+        ValueError
+            If the variable is not in the graph.
+
+        See Also
+        --------
+        get_parents : The parents as ``(variable, time)`` nodes.
+
         Examples
         --------
-        >>> from pgmpy.base import TimeseriesDAG
-        >>> G = TimeseriesDAG(edge_list=[(("A", -1), ("B", 0), "->"), (("C", 0), ("B", 0), "->")])
+        >>> from pgmpy.base._timeseriesbase import _TimeSeriesCoreGraph
+        >>> edges = [(("A", -1), ("A", 0), "->"), (("A", -2), ("B", 0), "->"), (("A", 0), ("B", 0), "->")]
+        >>> G = _TimeSeriesCoreGraph(edge_list=edges)
         >>> G.get_parents_by_lag("B")
-        {0: ['C'], 1: ['A']}
+        {0: ['A'], 2: ['A']}
+        >>> G.get_parents_by_lag("A")
+        {1: ['A']}
         """
         variable = self._normalize_node(variable)[0]
         if variable not in self.variables:
@@ -355,14 +754,52 @@ class _TimeSeriesCoreGraph(_CoreGraph):
     @classmethod
     def from_adjacency(cls, adj, encoding: str = "tigramite", variables: Iterable[Hashable] | None = None):
         """
+        Create a graph from a tigramite adjacency array of shape ``(N, N, tau_max + 1)``.
+
+        ``adj[i, j, tau]`` describes the link from variable `i` at time ``-tau`` to variable `j` at time 0. The array
+        may hold tigramite's string marks (``"-->"``, ``"o-o"``, ``"<->"``, ...), as returned by PCMCI and PCMCI+, or
+        0/1 values that mark only where a link is. A lag-0 link is written in both ``adj[i, j, 0]`` and ``adj[j, i,
+        0]``, each as seen from its own row.
+
+        Parameters
+        ----------
+        adj : array-like
+            A three-dimensional array of shape ``(N, N, tau_max + 1)``, of string marks or of 0/1 values.
+
+        encoding : str, optional (default: "tigramite")
+            Only ``"tigramite"`` is supported. The two-dimensional encodings of the static graph classes have no axis
+            for the lag.
+
+        variables : iterable of Hashable, optional (default: None)
+            Names for the N variables, in array order. If None, the variables are named ``0`` to ``N - 1``.
+
+        Returns
+        -------
+        graph object
+            A new graph of the calling class, with `tau_max` declared as ``adj.shape[2] - 1``.
+
+        Raises
+        ------
+        ValueError
+            If `encoding` is not ``"tigramite"``, if the array has the wrong shape, if `variables` does not name every
+            variable exactly once, if a mark is unknown or not one the class can hold, if the two cells of a lag-0 link
+            disagree, or if a numeric cell is not 0 or 1.
+
+        See Also
+        --------
+        to_adjacency : The encoding counterpart.
+
         Examples
         --------
         >>> import numpy as np
-        >>> from pgmpy.base import TimeseriesDAG
-        >>> arr = np.full((2, 2, 2), "", dtype="<U3")
-        >>> arr[0, 1, 1] = "-->"
-        >>> TimeseriesDAG.from_adjacency(arr, variables=["A", "B"]).get_edges(lag_relative=True)
+        >>> from pgmpy.base._timeseriesbase import _TimeSeriesCoreGraph
+        >>> adj = np.full((2, 2, 2), "", dtype="<U3")
+        >>> adj[0, 1, 1] = "-->"
+        >>> G = _TimeSeriesCoreGraph.from_adjacency(adj, variables=["A", "B"])
+        >>> G.get_edges(lag_relative=True)
         [('A', 'B', 1, '->')]
+        >>> G.tau_max
+        1
         """
         if encoding != "tigramite":
             raise ValueError(
@@ -451,14 +888,45 @@ class _TimeSeriesCoreGraph(_CoreGraph):
         variables: Iterable[Hashable] | None = None,
     ):
         """
+        Return the graph as a tigramite adjacency array of shape ``(N, N, tau_max + 1)``.
+
+        ``out[i, j, tau]`` holds the tigramite mark of the link from variable `i` at time ``-tau`` to variable `j` at
+        time 0, or ``""`` for no link. A lag-0 link is written in both cells, each as seen from its own row.
+
+        Parameters
+        ----------
+        encoding : str, optional (default: "tigramite")
+            Only ``"tigramite"`` is supported.
+
+        variables : iterable of Hashable, optional (default: None)
+            The order of the first two axes. If None, the order of `variables` is used.
+
+        Returns
+        -------
+        numpy.ndarray
+            An array of tigramite string marks.
+
+        Raises
+        ------
+        ValueError
+            If `encoding` is not ``"tigramite"``, if `variables` leaves out a variable of the graph or names one twice,
+            or if an edge type has no tigramite mark.
+
+        See Also
+        --------
+        from_adjacency : The decoding counterpart.
+
         Examples
         --------
-        >>> from pgmpy.base import TimeseriesDAG
-        >>> G = TimeseriesDAG(edge_list=[(("A", -1), ("B", 0), "->")])
-        >>> G.to_adjacency().shape
+        >>> from pgmpy.base._timeseriesbase import _TimeSeriesCoreGraph
+        >>> G = _TimeSeriesCoreGraph(edge_list=[(("A", -1), ("B", 0), "->"), (("A", 0), ("B", 0), "->")])
+        >>> adj = G.to_adjacency()
+        >>> adj.shape
         (2, 2, 2)
-        >>> TimeseriesDAG.from_adjacency(G.to_adjacency(), variables=G.variables) == G
-        True
+        >>> adj[:, :, 0].tolist()
+        [['', '-->'], ['<--', '']]
+        >>> adj[:, :, 1].tolist()
+        [['', '-->'], ['', '']]
         """
         if encoding != "tigramite":
             raise ValueError(
@@ -493,12 +961,39 @@ class _TimeSeriesCoreGraph(_CoreGraph):
 
     def get_subgraph(self, nodes: Iterable[Hashable] | None = None, edge_types: Iterable[str] | None = None):
         """
+        Returns a subgraph as an independent copy of the same class, filtered by nodes and/or edge types.
+
+        The returned graph keeps the requested nodes at their stored times, every edge between them of the requested
+        edge types, their roles, and a declared `tau_max`.
+
+        Parameters
+        ----------
+        nodes : iterable, optional (default: all nodes)
+            ``(variable, time)`` pairs or bare variable names. A bare name keeps every stored node of that variable.
+
+        edge_types : iterable of str, optional (default: all edge types)
+            The edge types to keep.
+
+        Returns
+        -------
+        subgraph : graph object
+            A new graph of the same class as `self`, restricted to the selected nodes and edge types.
+
+        Raises
+        ------
+        ValueError
+            If a node is not in the graph, or a bare variable name matches no node.
+
+        See Also
+        --------
+        copy : Copy of the whole graph, made with this method.
+
         Examples
         --------
-        >>> from pgmpy.base import TimeseriesDAG
-        >>> G = TimeseriesDAG(edge_list=[(("A", -1), ("B", 0), "->")], tau_max=4)
-        >>> G.get_subgraph(nodes=[("A", -1), ("B", 0)]).tau_max
-        4
+        >>> from pgmpy.base._timeseriesbase import _TimeSeriesCoreGraph
+        >>> G = _TimeSeriesCoreGraph(edge_list=[(("A", -2), ("B", 0), "->"), (("B", 0), ("C", 0), "->")])
+        >>> sorted(G.get_subgraph(["A", "B"]).get_edges(lag_relative=True))
+        [('A', 'B', 2, '->')]
         """
         nodes = set(super().nodes()) if nodes is None else set(self._to_nodes(nodes))
         if missing := (nodes - set(super().nodes())):
@@ -520,14 +1015,48 @@ class _TimeSeriesCoreGraph(_CoreGraph):
 
     def __eq__(self, other) -> bool:
         """
+        Checks if two graphs are equal. Two graphs are considered equal if the parent class finds them equal (same
+        nodes, edges, exposures, outcomes, latent variables, and variable roles) and they have the same `tau_max`.
+
+        Parameters
+        ----------
+        other : graph object
+            The other graph to compare with.
+
+        Returns
+        -------
+        bool :
+            True if the graphs are equal, False otherwise.
+
         Examples
         --------
-        >>> from pgmpy.base import TimeseriesDAG
-        >>> edges = [(("A", -1), ("B", 0), "->")]
-        >>> TimeseriesDAG(edge_list=edges, tau_max=2) == TimeseriesDAG(edge_list=edges, tau_max=3)
+        >>> from pgmpy.base._timeseriesbase import _TimeSeriesCoreGraph
+        >>> G1 = _TimeSeriesCoreGraph(edge_list=[(("A", -1), ("B", 0), "->")])
+        >>> G2 = _TimeSeriesCoreGraph(edge_list=[(("A", 4), ("B", 5), "->")])
+        >>> G3 = _TimeSeriesCoreGraph(edge_list=[(("A", -1), ("B", 0), "->")], tau_max=3)
+        >>> G1 == G2
+        True
+        >>> G1 == G3
         False
         """
         return super().__eq__(other) and self.tau_max == other.tau_max
 
     def __hash__(self) -> int:
+        """
+        Returns a hash derived from the same things ``__eq__`` compares: the parent class's hash and `tau_max`. Equal
+        graphs therefore hash equally.
+
+        Returns
+        -------
+        int
+            The hash value of the graph.
+
+        Examples
+        --------
+        >>> from pgmpy.base._timeseriesbase import _TimeSeriesCoreGraph
+        >>> G1 = _TimeSeriesCoreGraph(edge_list=[(("A", -1), ("B", 0), "->")])
+        >>> G2 = _TimeSeriesCoreGraph(edge_list=[(("B", 0), ("A", -1), "<-")])
+        >>> hash(G1) == hash(G2)
+        True
+        """
         return hash((super().__hash__(), self.tau_max))
