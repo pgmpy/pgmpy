@@ -89,9 +89,39 @@ Each loaded dataset has these attributes:
 
 - **`data`**: The data table as a `pandas.DataFrame`. Give it directly to `estimator.fit(data)`.
 - **`ground_truth`**: The true causal graph, if the dataset has one. Use it with supervised metrics.
+  For time-series benchmarks such as CausalTime, this is a binary adjacency `pandas.DataFrame`
+  instead; see [Time-series datasets](#time-series-datasets).
 - **`expert_knowledge`**: Domain constraints, if the dataset has them. Use them with discovery
   algorithms.
 - **`tags`**: A dictionary with the properties of the dataset.
+
+## Time-series datasets
+
+Some benchmarks contain multiple independent series rather than one flat table. The CausalTime
+subsets (`causaltime_medical`, `causaltime_pm25`, `causaltime_traffic`) are returned as a
+long-format `pandas.DataFrame` with a two-level index named `sample` and `time`:
+
+```python
+# Once the CausalTime files are available on the Hub:
+dataset = load_dataset("causaltime_medical")
+dataset.data.index.names  # ["sample", "time"]
+dataset.data.shape        # (480 * 40, 20)
+```
+
+Only the observed channels are exposed; the residual channels in the raw `gen_data.npy` files are
+not. The `n_samples` tag counts independent series, so `load_dataset(name, n_samples=100)` returns
+100 complete series (`100 * 40` rows). These rows are not independent and identically distributed,
+so pgmpy's static causal discovery estimators should not be applied to them directly.
+
+`ground_truth` is a binary adjacency `pandas.DataFrame` because the CausalTime matrices can contain
+cycles, reciprocal edges, symmetric edges and self-loops, which pgmpy's graph classes do not
+represent. It uses pgmpy's orientation: `ground_truth.loc[u, v] == 1` means `u -> v`. The diagonal
+entries of the released matrix are preserved, so zero them before passing the matrix to graph-based
+metrics.
+
+The CausalTime data files are not yet hosted on the Hugging Face Hub while redistribution
+permissions are being confirmed. The medical subset is derived from MIMIC-IV and must not be
+redistributed without permission.
 
 ## Available Datasets
 
