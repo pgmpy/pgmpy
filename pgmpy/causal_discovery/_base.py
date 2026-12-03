@@ -65,6 +65,17 @@ class BaseCausalDiscovery(BaseEstimator, BaseObject):
         tags.target_tags.required = False
         return tags
 
+    @staticmethod
+    def _to_pandas(nw_df: nw.DataFrame) -> pd.DataFrame:
+        """Convert a Narwhals DataFrame to a pandas DataFrame."""
+        native = nw.to_native(nw_df)
+        if isinstance(native, pd.DataFrame):
+            return native
+        try:
+            return nw_df.to_pandas()
+        except (ImportError, ModuleNotFoundError):
+            return pd.DataFrame({c: nw_df.get_column(c).to_numpy() for c in nw_df.columns})
+
     def _check_fit_data(self, X):
         """Check the input data for fitting the causal discovery algorithm.
 
@@ -77,53 +88,47 @@ class BaseCausalDiscovery(BaseEstimator, BaseObject):
         X, nw_df = _validate_dataframe(X)
         n_samples, n_features = nw_df.shape
 
+        # Step 2: Check data-type compatibility and preprocess pandas representations.
+        df_pandas = X if isinstance(X, pd.DataFrame) else None
         supported_types = type(self).get_class_tag("data_types")
         if supported_types is not None:
+            if df_pandas is None:
+                df_pandas = BaseCausalDiscovery._to_pandas(nw_df)
+            df_pandas, _ = preprocess_data(df_pandas, data_types=supported_types)
+            dataset_type = get_dataset_type(df_pandas)
             if isinstance(X, pd.DataFrame):
-                X, _ = preprocess_data(X, data_types=supported_types)
-                dataset_type = get_dataset_type(X)
+                X = df_pandas
                 nw_df = nw.from_native(X, eager_only=True)
-            else:
-                try:
-                    df_pandas = nw_df.to_pandas()
-                except Exception:
-                    df_pandas = pd.DataFrame({c: nw_df.get_column(c).to_numpy() for c in nw_df.columns})
-                df_pandas, _ = preprocess_data(df_pandas, data_types=supported_types)
-                dataset_type = get_dataset_type(df_pandas)
 
             if dataset_type not in supported_types:
                 raise ValueError(
                     f"{type(self).__name__} supports {supported_types} data, but the data is {dataset_type}."
                 )
 
+        # Step 3: Reject constant (zero-variance) columns.
         for col in nw_df.columns:
             if nw_df.get_column(col).n_unique() == 1:
                 raise ValueError(
                     f"Variable '{col}' is constant (zero variance). Remove it before fitting {type(self).__name__}."
                 )
 
+        # Step 4: Record scikit-learn feature metadata and normalize non-string column names.
         if all(isinstance(c, str) for c in nw_df.columns):
             self.feature_names_in_ = np.asarray(nw_df.columns, dtype=object)
         else:
             default_names = [f"x{i}" for i in range(n_features)]
             self.feature_names_in_ = np.asarray(default_names, dtype=object)
             nw_df = nw_df.rename(dict(zip(nw_df.columns, default_names)))
+            if df_pandas is not None:
+                df_pandas = df_pandas.set_axis(default_names, axis=1)
             if isinstance(X, pd.DataFrame):
-                X = nw.to_native(nw_df)
+                X = df_pandas
 
         self.n_features_in_ = n_features
 
+        # Step 5: Return Narwhals frame for migrated estimators or preprocessed pandas DataFrame otherwise.
         if not getattr(self, "_supports_narwhals", False):
-            if not isinstance(X, pd.DataFrame):
-                native = nw.to_native(nw_df)
-                if isinstance(native, pd.DataFrame):
-                    X = native
-                else:
-                    try:
-                        X = nw_df.to_pandas()
-                    except (ImportError, ModuleNotFoundError):
-                        X = pd.DataFrame({c: nw_df.get_column(c).to_numpy() for c in nw_df.columns})
-            return X
+            return df_pandas if df_pandas is not None else BaseCausalDiscovery._to_pandas(nw_df)
         if isinstance(X, pd.DataFrame):
             return X
         return nw_df
@@ -218,14 +223,7 @@ class BaseCausalDiscovery(BaseEstimator, BaseObject):
         if X is not None:
             if not isinstance(X, (np.ndarray, pd.DataFrame)):
                 nw_df = X if isinstance(X, nw.DataFrame) else nw.from_native(X, eager_only=True)
-                native = nw.to_native(nw_df)
-                if isinstance(native, pd.DataFrame):
-                    X = native
-                else:
-                    try:
-                        X = nw_df.to_pandas()
-                    except (ImportError, ModuleNotFoundError):
-                        X = pd.DataFrame({c: nw_df.get_column(c).to_numpy() for c in nw_df.columns})
+                X = BaseCausalDiscovery._to_pandas(nw_df)
 
             validate_data(
                 self,
@@ -242,7 +240,7 @@ class BaseCausalDiscovery(BaseEstimator, BaseObject):
                     if hasattr(self, "feature_names_in_")
                     else list(self.causal_graph_.nodes())
                 )
-                X = pd.DataFrame(np.asarray(X), columns=cols)
+                X = pd.DataFrame(X, columns=cols) if isinstance(X, np.ndarray) else X.set_axis(cols, axis=1)
 
             return get_metric(metric, requires_true_graph=False).evaluate(X, self.causal_graph_)
 
@@ -781,14 +779,7 @@ class _TreeSearchMixin:
             categories of its column.
         """
         if isinstance(data, nw.DataFrame):
-            native = nw.to_native(data)
-            if isinstance(native, pd.DataFrame):
-                data = native
-            else:
-                try:
-                    data = data.to_pandas()
-                except Exception:
-                    data = pd.DataFrame({c: data.get_column(c).to_numpy() for c in data.columns})
+            data = BaseCausalDiscovery._to_pandas(data)
 
         codes_list = []
         for col in data.columns:
