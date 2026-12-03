@@ -199,12 +199,14 @@ def test_chow_liu_dataframe_backends(data12, backend):
     assert set(est_actual.causal_graph_.edges()) == set(est_expected.causal_graph_.edges())
     assert list(est_actual.feature_names_in_) == list(est_expected.feature_names_in_)
     assert np.array_equal(est_actual.adjacency_matrix_.values, est_expected.adjacency_matrix_.values)
+    assert np.isclose(est_actual.score(data), est_expected.score(data12))
 
     # Automatic root selection across backends
     est_auto_exp = ChowLiu(root_node=None, show_progress=False, n_jobs=1).fit(data12)
     est_auto_act = ChowLiu(root_node=None, show_progress=False, n_jobs=1).fit(data)
     assert set(est_auto_act.causal_graph_.nodes()) == set(est_auto_exp.causal_graph_.nodes())
     assert set(est_auto_act.causal_graph_.edges()) == set(est_auto_exp.causal_graph_.edges())
+    assert np.isclose(est_auto_act.score(data), est_auto_exp.score(data12))
 
 
 @pytest.mark.parametrize("backend", ["narwhals", "polars", "pyarrow"])
@@ -230,6 +232,7 @@ def test_chow_liu_categorical_backends(backend):
 
     assert set(est_actual.causal_graph_.nodes()) == set(est_expected.causal_graph_.nodes())
     assert set(est_actual.causal_graph_.edges()) == set(est_expected.causal_graph_.edges())
+    assert np.isclose(est_actual.score(data), est_expected.score(df_pd))
 
 
 def test_get_weights_custom_callable(data13):
