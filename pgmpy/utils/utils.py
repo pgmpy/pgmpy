@@ -485,9 +485,12 @@ def _validate_dataframe(X):
         if isinstance(s.dtype, (nw.dtypes.List, nw.dtypes.Array, nw.dtypes.Struct)):
             raise TypeError("argument must be a string, number, or hashable object.")
         if isinstance(s.dtype, (nw.dtypes.Object, nw.dtypes.Unknown)):
-            if not all(isinstance(x, Hashable) for x in s):
-                raise TypeError("argument must be a string, number, or hashable object.")
-            if any(isinstance(x, (float, np.floating)) and np.isinf(x) for x in s):
-                raise ValueError(f"Input contains infinite values in column '{col}'.")
+            for x in s:
+                if not isinstance(x, Hashable):
+                    raise TypeError("argument must be a string, number, or hashable object.")
+                if isinstance(x, (complex, np.complexfloating)):
+                    raise ValueError("Complex data not supported")
+                if isinstance(x, (float, np.floating)) and np.isinf(x):
+                    raise ValueError(f"Input contains infinite values in column '{col}'.")
 
     return X, nw_df
