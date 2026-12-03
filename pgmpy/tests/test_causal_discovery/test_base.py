@@ -9,11 +9,15 @@ from pgmpy.causal_discovery import (
     ANM,
     GES,
     IGCI,
+    MMHC,
     PC,
     SP,
+    TAN,
     BootstrapEstimator,
     ChowLiu,
+    ExhaustiveSearch,
     ExpertInLoop,
+    HillClimbSearch,
     LLMPairwise,
     R2Sort,
     VarSort,
@@ -260,6 +264,16 @@ def test_filter_algorithms_by_tags():
             TypeError,
             "Feature names are only supported if all input features have string names",
         ),
+        (
+            pd.DataFrame({"a": [1 + 2j, 3 + 4j], "b": [1, 2]}),
+            ValueError,
+            "Complex data not supported",
+        ),
+        (
+            pd.DataFrame({"a": pd.Series([1 + 2j, 3 + 4j], dtype=object), "b": [1, 2]}),
+            ValueError,
+            "Complex data not supported",
+        ),
     ],
     ids=[
         "0_features",
@@ -271,6 +285,8 @@ def test_filter_algorithms_by_tags():
         "object_inf",
         "unhashable_list",
         "mixed_columns",
+        "nw_complex",
+        "object_complex",
     ],
 )
 def test_check_fit_invalid_input(data, exc_type, match):
@@ -342,26 +358,34 @@ def test_check_fit_unmigrated_bridge(backend):
             return self
 
     if backend == "pandas_nullable":
-        df = pd.DataFrame({"a": pd.Series([1, 2, 1, 2], dtype="Int64"), "b": [2, 1, 2, 1]})
+        df = pd.DataFrame(
+            {
+                "a": pd.Series([1.0, 2.0, 1.0, 2.0], dtype="Float64"),
+                "b": pd.Series([2, 1, 2, 1], dtype="Int64"),
+                "c": ["x", "y", "x", "y"],
+            }
+        )
         data = nw.from_native(df)
-        expected_a_dtype = "Int64"
+        expected_a_dtype = "Float64"
     elif backend == "polars":
         pl = pytest.importorskip("polars")
-        data = pl.DataFrame({"a": [1, 2, 1, 2], "b": [2, 1, 2, 1]})
-        expected_a_dtype = "int64"
+        data = pl.DataFrame({"a": [1.0, 2.0, 1.0, 2.0], "b": [2, 1, 2, 1], "c": ["x", "y", "x", "y"]})
+        expected_a_dtype = "float64"
     elif backend == "pyarrow":
         pa = pytest.importorskip("pyarrow")
-        data = pa.table({"a": [1, 2, 1, 2], "b": [2, 1, 2, 1]})
-        expected_a_dtype = "int64"
+        data = pa.table({"a": [1.0, 2.0, 1.0, 2.0], "b": [2, 1, 2, 1], "c": ["x", "y", "x", "y"]})
+        expected_a_dtype = "float64"
 
     unmigrated = UnmigratedDiscovery()
     res = unmigrated.fit(data)
     assert res is unmigrated
     fitted_df = captured["df"]
-    assert list(fitted_df.columns) == ["a", "b"]
-    assert list(fitted_df["a"]) == [1, 2, 1, 2]
+    assert list(fitted_df.columns) == ["a", "b", "c"]
+    assert list(fitted_df["a"]) == [1.0, 2.0, 1.0, 2.0]
     assert list(fitted_df["b"]) == [2, 1, 2, 1]
     assert str(fitted_df["a"].dtype) == expected_a_dtype
+    assert str(fitted_df["b"].dtype) == "int64"
+    assert str(fitted_df["c"].dtype) == "category"
 
 
 @pytest.mark.parametrize("backend", ["polars", "pyarrow"])
@@ -486,18 +510,67 @@ def test_unmigrated_estimators_integer_columns(monkeypatch):
     )
 
     # Bivariate estimators
-    ANM().fit(df_biv)
-    IGCI().fit(df_biv)
+    for est in (ANM().fit(df_biv), IGCI().fit(df_biv)):
+        assert set(est.causal_graph_.nodes()) == {"x0", "x1"}
+        assert est.adjacency_matrix_.shape == (2, 2)
+
     llm = LLMPairwise()
     monkeypatch.setattr(llm, "_query_llm", lambda msg: "1")
     llm.fit(df_biv)
     assert ("x0", "x1") in llm.causal_graph_.edges()
 
     # Multivariate estimators
-    VarSort().fit(df_multi)
-    R2Sort().fit(df_multi)
-    SP().fit(df_multi)
-    be = BootstrapEstimator(estimator=ChowLiu(root_node="x0", show_progress=False), n_bootstraps=2)
+    for est in (
+        VarSort().fit(df_multi),
+        R2Sort().fit(df_multi),
+        SP(rng=42, show_progress=False).fit(df_multi),
+    ):
+        assert set(est.causal_graph_.nodes()) == {"x0", "x1", "x2"}
+        assert est.adjacency_matrix_.shape == (3, 3)
+
+    # Mixed-dtype integer columns preserve per-column dtypes during score()
+    df_mixed = pd.DataFrame({0: pd.Categorical(["a", "b"] * 10), 1: np.linspace(0.1, 1.0, 20)})
+    est_mix = PC(return_type="dag", show_progress=False).fit(df_mixed)
+    assert isinstance(est_mix.score(df_mixed), float)
+
+    be = BootstrapEstimator(estimator=ChowLiu(root_node="x0", show_progress=False), n_bootstraps=2, rng=42)
     be.fit(pd.DataFrame(rng.choice(["0", "1"], size=(30, 3)), columns=[0, 1, 2]))
     adj = be.get_adjacency_matrix(0.5)
     assert adj.shape == (3, 3)
+
+
+@pytest.mark.parametrize("backend", ["polars", "pyarrow"])
+def test_unmigrated_estimators_backend_parity(backend):
+    rng = np.random.default_rng(42)
+    df_disc = pd.DataFrame(
+        {
+            "A": rng.choice(["0", "1"], size=50),
+            "B": rng.choice(["0", "1"], size=50),
+            "C": rng.choice(["0", "1"], size=50),
+        }
+    )
+    df_cont = pd.DataFrame(rng.normal(size=(50, 3)), columns=["A", "B", "C"])
+
+    if backend == "polars":
+        pl = pytest.importorskip("polars")
+        disc_backend = pl.DataFrame(df_disc)
+        cont_backend = pl.DataFrame(df_cont)
+    elif backend == "pyarrow":
+        pa = pytest.importorskip("pyarrow")
+        disc_backend = pa.Table.from_pandas(df_disc)
+        cont_backend = pa.Table.from_pandas(df_cont)
+
+    for est_factory, df_pd, df_alt in [
+        (lambda: PC(return_type="dag", show_progress=False), df_disc, disc_backend),
+        (lambda: GES(return_type="dag"), df_disc, disc_backend),
+        (lambda: HillClimbSearch(return_type="dag", show_progress=False), df_disc, disc_backend),
+        (lambda: MMHC(return_type="dag", show_progress=False, max_iter=50), df_disc, disc_backend),
+        (lambda: ExhaustiveSearch(return_type="dag", show_progress=False), df_disc, disc_backend),
+        (lambda: TAN(class_node="A", root_node="B", show_progress=False, n_jobs=1), df_disc, disc_backend),
+        (lambda: R2Sort(), df_cont, cont_backend),
+    ]:
+        e_pd = est_factory().fit(df_pd)
+        e_alt = est_factory().fit(df_alt)
+        assert set(e_alt.causal_graph_.nodes()) == set(e_pd.causal_graph_.nodes())
+        assert set(e_alt.causal_graph_.edges()) == set(e_pd.causal_graph_.edges())
+        assert np.isclose(e_alt.score(df_alt), e_pd.score(df_pd))
