@@ -1,7 +1,6 @@
 import warnings
 from abc import ABC, abstractmethod
 from numbers import Integral
-from typing import Self
 
 import numpy as np
 import pandas as pd
@@ -311,7 +310,7 @@ class BaseTimeSeriesCausalDiscovery(BaseEstimator, BaseObject, ABC):
 
         self.expertknowledge_ = assumptions
 
-    def fit(self, X: pd.DataFrame, y=None, **fit_params) -> Self:
+    def fit(self, X: pd.DataFrame, y=None, **fit_params):
         """
         Fit a causal discovery algorithm to time-series data.
 
@@ -363,6 +362,6 @@ class BaseTimeSeriesCausalDiscovery(BaseEstimator, BaseObject, ABC):
         return result
 
     @abstractmethod
-    def _fit(self, X: pd.DataFrame, **fit_params) -> Self:
+    def _fit(self, X: pd.DataFrame, **fit_params):
         """Learn the temporal causal graph from the validated data."""
         raise NotImplementedError

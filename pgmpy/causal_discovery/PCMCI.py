@@ -1,5 +1,4 @@
 from numbers import Real
-from typing import Self
 
 import numpy as np
 import pandas as pd
@@ -218,7 +217,7 @@ class PCMCI(BaseTimeSeriesCausalDiscovery):
             max_lag=self.max_lag,
         )
 
-    def _fit(self, X: pd.DataFrame, **fit_params) -> Self:
+    def _fit(self, X: pd.DataFrame, **fit_params):
         """
         Learn the temporal causal graph from the input data.
 
