@@ -18,7 +18,8 @@ from pgmpy.utils._warnings import _warn_external
 from pgmpy.utils.parser import parse_dagitty, parse_lavaan
 
 if TYPE_CHECKING:
-    from pgmpy.base import ADMG
+    from pgmpy.base import ADMG, PDAG
+    from pgmpy.causal_discovery import ExpertKnowledge
 
 
 class DAG(_GraphRolesMixin, nx.DiGraph):
@@ -1013,15 +1014,22 @@ class DAG(_GraphRolesMixin, nx.DiGraph):
         ancestors_list.update(nodes)
         return ancestors_list
 
-    def to_pdag(self):
+    def to_pdag(self, expert_knowledge: ExpertKnowledge | None = None) -> PDAG:
         """
         Returns the CPDAG (Completed Partial DAG) of the DAG representing the equivalence class
         that the given DAG belongs to.
 
+        Parameters
+        ----------
+        expert_knowledge : pgmpy.causal_discovery.ExpertKnowledge, optional
+            Fitted expert knowledge used to orient the undirected edges of the CPDAG. Knowledge that conflicts with
+            the CPDAG is not applied, and a warning is shown.
+
         Returns
         -------
         CPDAG: pgmpy.base.PDAG
-            An instance of pgmpy.base.PDAG representing the CPDAG of the given DAG.
+            An instance of pgmpy.base.PDAG representing the CPDAG of the given DAG, with the edges implied by
+            `expert_knowledge` oriented if it is given.
 
         Examples
         --------
@@ -1117,6 +1125,10 @@ class DAG(_GraphRolesMixin, nx.DiGraph):
         pdag.add_edges_from(undirected_edges)
         pdag.latents = self.latents
         pdag.add_nodes_from(self.nodes())
+
+        # Orient the edges given by the expert knowledge and propagate them with Meek's rules.
+        if expert_knowledge is not None:
+            pdag = expert_knowledge.apply_to(pdag).apply_meeks_rules(apply_r4=True)
         return pdag
 
     def to_admg(self) -> ADMG:

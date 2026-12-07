@@ -10,6 +10,7 @@ from skbase.utils.dependencies import _check_soft_dependencies
 
 import pgmpy.tests.help_functions as hf
 from pgmpy.base import ADMG, DAG
+from pgmpy.causal_discovery import ExpertKnowledge
 from pgmpy.ci_tests import Pearsonr
 from pgmpy.example_models import load_model
 from pgmpy.models import LinearGaussianBayesianNetwork as LGBN
@@ -192,6 +193,10 @@ class TestDAGCreation:
 
         # Check that there are no latent variables
         assert pdag.latents == set()
+
+        # Expert knowledge orients X -> Z, and Meek's rules then orient Z -> W
+        pdag = dag.to_pdag(expert_knowledge=ExpertKnowledge(required_edges=[("X", "Z")]).fit())
+        assert set(pdag.get_edges(data=True)) == {("X", "Z", "->"), ("Z", "W", "->"), ("Y", "U", "--")}
 
     def test_to_pdag_single_edge(self):
         dag = DAG([("X", "Y")])

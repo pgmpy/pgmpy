@@ -67,9 +67,6 @@ class HillClimbSearch(_ScoreMixin, BaseCausalDiscovery):
         - Forbidden edges that cannot be present in the final graph
         - Temporal ordering of nodes
 
-        The returned PDAG keeps the directions given by the required edges, the forbidden edges, and the
-        temporal order.
-
     return_type : str, default='pdag'
         The type of graph to return. Options are:
 
@@ -271,14 +268,8 @@ class HillClimbSearch(_ScoreMixin, BaseCausalDiscovery):
         if self.return_type.lower() == "dag":
             self.causal_graph_ = current_model
         elif self.return_type.lower() in ("pdag", "cpdag"):
-            # Step 3.1: `to_pdag` can leave edges with an expert knowledge direction undirected, so orient them.
-            # Meek's rules are only needed to propagate new orientations; `to_pdag` is already closed under them.
-            pdag = current_model.to_pdag()
-            n_directed = len(pdag.directed_edges)
-            expert_knowledge.apply_to(pdag)
-            if len(pdag.directed_edges) > n_directed:
-                pdag = pdag.apply_meeks_rules(apply_r4=True)
-            self.causal_graph_ = pdag
+            # Without expert knowledge, the CPDAG needs no further orientation.
+            self.causal_graph_ = current_model.to_pdag(None if self.expert_knowledge is None else expert_knowledge)
         else:
             raise ValueError(f"return_type must be one of: dag, pdag, or cpdag. Got: {self.return_type}")
 
