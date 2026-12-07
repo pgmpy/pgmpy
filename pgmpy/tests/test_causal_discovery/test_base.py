@@ -428,24 +428,20 @@ def test_fit_and_score_integer_columns():
     assert not hasattr(est, "_fit_columns")
     assert list(est.causal_graph_.nodes())[0] == "x2"
 
-    # Verify score works and maps NumPy array columns to the fitted columns correctly
     score_df = est.score(df)
     score_arr = est.score(df.to_numpy())
     assert np.isclose(score_df, score_arr)
 
-    # Refitting with integer columns updates feature_names_in_ to defaults
     est_str = ChowLiu(n_jobs=1).fit(pd.DataFrame({"a": ["1", "2"], "b": ["2", "1"]}))
     assert list(est_str.feature_names_in_) == ["a", "b"]
     est_str.fit(df)
     assert list(est_str.feature_names_in_) == ["x0", "x1", "x2"]
 
-    # Wrapping with Narwhals frame sets default feature_names_in_
     est_str_nw = ChowLiu(n_jobs=1).fit(pd.DataFrame({"a": ["1", "2"], "b": ["2", "1"]}))
     assert list(est_str_nw.feature_names_in_) == ["a", "b"]
     est_str_nw.fit(nw.from_native(df))
     assert list(est_str_nw.feature_names_in_) == ["x0", "x1", "x2"]
 
-    # Fallback in score() when feature_names_in_ is absent
     est_fallback = ChowLiu(n_jobs=1).fit(pd.DataFrame({"a": ["1", "2"], "b": ["2", "1"]}))
     del est_fallback.feature_names_in_
     assert est_fallback.score(np.array([["1", "2"], ["2", "1"]])) is not None
@@ -463,7 +459,6 @@ def test_tree_search_preserve_zero_weight_edges():
     assert set(est.causal_graph_.nodes()) == {"A", "B", "C"}
     assert est.adjacency_matrix_.shape == (3, 3)
 
-    # Permuted integer labels and single-column retention
     dag_perm = _TreeSearchMixin._create_tree_and_dag(np.ones((3, 3)), [1, 0, 2], root_node=0)
     assert set(dag_perm.nodes()) == {1, 0, 2}
     assert len(dag_perm.edges()) == 2
@@ -489,11 +484,9 @@ def test_pyarrow_missing_fallback_in_bridge_and_score(monkeypatch):
     monkeypatch.setattr(nw, "to_native", lambda x: "not_a_df")
     monkeypatch.setattr(nw.DataFrame, "to_pandas", raise_module_not_found)
 
-    # Test bridge fallback in fit
     est = UnmigratedDiscovery().fit(nw_df)
     assert est.causal_graph_ is not None
 
-    # Test bridge fallback in score
     score = est.score(nw_df)
     assert isinstance(score, float)
 
@@ -509,7 +502,6 @@ def test_unmigrated_estimators_integer_columns(monkeypatch):
         columns=[0, 1, 2],
     )
 
-    # Bivariate estimators
     for est in (ANM().fit(df_biv), IGCI().fit(df_biv)):
         assert set(est.causal_graph_.nodes()) == {"x0", "x1"}
         assert est.adjacency_matrix_.shape == (2, 2)
@@ -519,7 +511,6 @@ def test_unmigrated_estimators_integer_columns(monkeypatch):
     llm.fit(df_biv)
     assert ("x0", "x1") in llm.causal_graph_.edges()
 
-    # Multivariate estimators
     for est in (
         VarSort().fit(df_multi),
         R2Sort().fit(df_multi),
@@ -528,7 +519,6 @@ def test_unmigrated_estimators_integer_columns(monkeypatch):
         assert set(est.causal_graph_.nodes()) == {"x0", "x1", "x2"}
         assert est.adjacency_matrix_.shape == (3, 3)
 
-    # Mixed-dtype integer columns preserve per-column dtypes during score()
     df_mixed = pd.DataFrame({0: pd.Categorical(["a", "b"] * 10), 1: np.linspace(0.1, 1.0, 20)})
     est_mix = PC(return_type="dag", show_progress=False).fit(df_mixed)
     assert isinstance(est_mix.score(df_mixed), float)

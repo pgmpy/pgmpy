@@ -84,11 +84,9 @@ class BaseCausalDiscovery(BaseEstimator, BaseObject):
         X: pd.DataFrame, pl.DataFrame, pa.Table, cudf.DataFrame, modin.pandas.DataFrame, np.ndarray, or nw.DataFrame
             The data to fit the causal discovery algorithm on.
         """
-        # Step 1: Validate input data and wrap into Narwhals DataFrame.
         X, nw_df = _validate_dataframe(X)
         n_samples, n_features = nw_df.shape
 
-        # Step 2: Check data-type compatibility and preprocess pandas representations.
         df_pandas = X if isinstance(X, pd.DataFrame) else None
         supported_types = type(self).get_class_tag("data_types")
         if supported_types is not None:
@@ -105,14 +103,12 @@ class BaseCausalDiscovery(BaseEstimator, BaseObject):
                     f"{type(self).__name__} supports {supported_types} data, but the data is {dataset_type}."
                 )
 
-        # Step 3: Reject constant (zero-variance) columns.
         for col in nw_df.columns:
             if nw_df.get_column(col).n_unique() == 1:
                 raise ValueError(
                     f"Variable '{col}' is constant (zero variance). Remove it before fitting {type(self).__name__}."
                 )
 
-        # Step 4: Record scikit-learn feature metadata and normalize non-string column names.
         if all(isinstance(c, str) for c in nw_df.columns):
             self.feature_names_in_ = np.asarray(nw_df.columns, dtype=object)
         else:
@@ -126,7 +122,6 @@ class BaseCausalDiscovery(BaseEstimator, BaseObject):
 
         self.n_features_in_ = n_features
 
-        # Step 5: Return Narwhals frame for migrated estimators or preprocessed pandas DataFrame otherwise.
         if not getattr(self, "_supports_narwhals", False):
             return df_pandas if df_pandas is not None else BaseCausalDiscovery._to_pandas(nw_df)
         if isinstance(X, pd.DataFrame):
