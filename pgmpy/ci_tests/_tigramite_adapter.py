@@ -6,21 +6,21 @@ class TigramiteAdapter(BaseCITest):
 
     def __init__(
         self,
-        tigramite_ci,
+        ci_test,
         variable_names,
-        tau_max=0,
-        cut_off="2xtau_max",
+        max_lag=0,
+        cut_off="2xmax_lag",
         alpha_or_thres=None,
     ):
         super().__init__()
 
-        if not callable(getattr(tigramite_ci, "run_test", None)):
-            raise TypeError("tigramite_ci must expose a callable run_test method.")
+        if not callable(getattr(ci_test, "run_test", None)):
+            raise TypeError("ci_test must expose a callable run_test method.")
 
-        self.tigramite_ci = tigramite_ci
+        self.ci_test = ci_test
         self.variable_names = variable_names
         self.variable_to_index = {name: index for index, name in enumerate(variable_names)}
-        self.tau_max = tau_max
+        self.max_lag = max_lag
         self.cut_off = cut_off
         self.alpha_or_thres = alpha_or_thres
 
@@ -29,11 +29,11 @@ class TigramiteAdapter(BaseCITest):
         Y_test = [(self.variable_to_index[Y], 0)]
         Z_test = [(self.variable_to_index[z], 0) for z in Z] if Z else None
 
-        val, pval = self.tigramite_ci.run_test(
+        val, pval = self.ci_test.run_test(
             X=X_test,
             Y=Y_test,
             Z=Z_test,
-            tau_max=self.tau_max,
+            max_lag=self.max_lag,
             cut_off=self.cut_off,
             alpha_or_thres=self.alpha_or_thres,
         )
@@ -41,5 +41,5 @@ class TigramiteAdapter(BaseCITest):
         return _CITestResult(
             statistic=val,
             p_value=pval,
-            effect_size=None,
+            effect_size=0.05,
         )
