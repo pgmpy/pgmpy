@@ -45,6 +45,11 @@ class LinearGaussianSCM(BaseSimulatedDataset):
         *,
         rng: int | np.random.Generator | None = None,
     ):
+        self.n_nodes = n_nodes
+        self.edge_prob = edge_prob
+        self.scale = scale
+        self.rng = rng
+
         structure_rng, _ = np.random.default_rng(rng).spawn(2)
         self.model = LinearGaussianBayesianNetwork.get_random(
             n_nodes=n_nodes,
@@ -52,7 +57,6 @@ class LinearGaussianSCM(BaseSimulatedDataset):
             scale=scale,
             rng=structure_rng,
         )
-        self.rng = rng
 
     def load_dataframe(self, n_samples: int | None = None) -> pd.DataFrame:
         """Sample data from the generated Linear Gaussian SCM.
