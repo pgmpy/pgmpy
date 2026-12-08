@@ -53,6 +53,9 @@ def parse_lavaan(lines):
 
 
 def parse_dagitty(lines):
+    def is_edge_token(token):
+        return isinstance(token, str) and set(token) <= set(edge_chars)
+
     def handle_edge_stat(edge_stat, latents, ebunch, betas):
         all_vars = set()
         # ParseResults type is resolved at call time (ParseResults imported later)
@@ -67,21 +70,13 @@ def parse_dagitty(lines):
             # This is a group with one item; recurse on the item itself.
             return handle_edge_stat(edge_stat[0], latents, ebunch, betas)
 
-        # If longer than 3, split into smaller edge/stat parts and handle recursively
-        if (isinstance(edge_stat, ParseResults) or isinstance(edge_stat, list)) and len(edge_stat) > 3:
-            length = len(edge_stat)
+        # If longer than 3, or a group of three variables {a b c}, split into smaller edge/stat parts and handle
+        # recursively
+        if length > 3 or (length == 3 and not is_edge_token(edge_stat[1])):
             start_i = 0
             while start_i < length - 1:
                 # Parse {a -> b -> c} or {a <- b <- c} etc
-                if edge_stat[start_i + 1] in [
-                    "->",
-                    "<-",
-                    "<->",
-                    "o->",
-                    "<-o",
-                    "o-o",
-                    "--",
-                ]:
+                if is_edge_token(edge_stat[start_i + 1]):
                     end_i = start_i + 2
                 else:
                     # subgraph/list of variables {a b c}
@@ -99,8 +94,7 @@ def parse_dagitty(lines):
                             betas[target] = {}
                         betas[target][source] = beta
                         break
-                else:
-                    start_i = end_i
+                start_i = end_i
 
             return all_vars
 
@@ -169,8 +163,10 @@ def parse_dagitty(lines):
                         ebunch.append((latent_var, right_var))
                         all_vars.add(latent_var)
                     else:
-                        # unknown token for DAG; keep graceful fallback
-                        ebunch.append((left_var, right_var))
+                        raise ValueError(
+                            f"Edge type '{token}' in '{left_var} {token} {right_var}' is not supported in a DAG. Use "
+                            "'->', '<-' or '<->'."
+                        )
 
         return all_vars
 
@@ -206,23 +202,19 @@ def parse_dagitty(lines):
             f"{e}. pyparsing is required for using dagitty syntax. Please install using: pip install pyparsing"
         ) from None
 
-    # Infer graph type from header (e.g. "dag {", "mag {", "pag {") if present.
-    # If header is present, override target_type to follow the file.
     import re
 
-    first_nonempty = None
-    for ln in lines:
-        if isinstance(ln, str) and ln.strip():
-            first_nonempty = ln.strip()
-            break
-    if first_nonempty is not None:
-        m = re.match(r"^\s*(\w+)", first_nonempty, flags=re.IGNORECASE)
-        if m:
-            hdr = m.group(1).lower()
-            if hdr in ("dag", "mag", "pag"):
-                target_type = hdr.upper()
+    # Step 1: Strip the optional graph type header and the braces around the statements. Without a header,
+    #         the input is a list of statements of a DAG.
+    lines = split_at_betas(lines)
+    target_type = "DAG"
+    header_match = re.match(r"\s*(dag|mag|pag|pdag)\s*\{(.*)\}\s*$", "\n".join(lines), flags=re.IGNORECASE | re.DOTALL)
+    if header_match is not None:
+        if header_match.group(1).lower() in ("mag", "pag"):
+            target_type = header_match.group(1).upper()
+        lines = header_match.group(2).split("\n")
 
-    # Step 1: DAGitty Grammar in pyparsing
+    # Step 2: DAGitty Grammar in pyparsing
     # Variable name like X.1, a_b, 123. Support single or double quoted names with spaces
     var = Word(alphanums + "_" + ".") ^ QuotedString('"') ^ QuotedString("'")
     option = nestedExpr("[", "]")
@@ -251,41 +243,6 @@ def parse_dagitty(lines):
 
     dagitty_line = ZeroOrMore(statement + Optional(";"))
 
-    # Step 2: Preprocess lines and strip outer dag { ... }
-    lines = split_at_betas(lines)
-    cleaned_dag = False
-    while True:
-        if not lines:
-            break
-        first_line = lines.pop(0).strip()
-        if first_line:
-            if not cleaned_dag:
-                # Accept headers "dag", "mag", or "pag" (case insensitive).
-                # Remove the header token (whatever it is) instead of assuming "dag".
-                m_hdr = re.match(r"^\s*(\w+)", first_line, flags=re.IGNORECASE)
-                if m_hdr and m_hdr.group(1).lower() in ("dag", "mag", "pag", "pdag"):
-                    cleaned_dag = True
-                    # remove the header token from the start so the "{" is handled below
-                    first_line = first_line[m_hdr.end() :]
-            start_loc = first_line.find("{")
-            if start_loc >= 0:
-                first_line = first_line[start_loc + 1 :].strip()
-                lines.insert(0, first_line)
-                break
-
-    while True:
-        if not lines:
-            break
-        last_line = lines.pop().strip()
-        if last_line:
-            end_loc = last_line.rfind("}")
-            if end_loc != -1:
-                last_line = last_line[:end_loc]
-                lines.append(last_line)
-            else:
-                lines.append(last_line)
-            break
-
     # Step 3: Parse lines
     ebunch = []
     roles = {"outcomes": [], "exposures": [], "latents": []}
@@ -312,7 +269,7 @@ def parse_dagitty(lines):
                     elif option.startswith("exposure") or option.startswith("e"):
                         roles["exposures"].append(name)
             for edge_stat in results.get("edge_stat", []):
-                handle_edge_stat(edge_stat, latents, ebunch, betas)
+                nodes.update(handle_edge_stat(edge_stat, latents, ebunch, betas))
 
     for e in ebunch:
         # ebunch items can be 2-tuples or 4-tuples

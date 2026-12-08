@@ -320,6 +320,9 @@ class TabularCPD(DiscreteFactor):
         """
         Exports the CPD as a pandas dataframe.
 
+        It has one column per state of the variable and one row per combination of evidence states, both in the
+        order of `state_names`. A CPD without evidence gives a single row.
+
         Examples
         --------
         >>> from pgmpy.example_models import load_model
@@ -329,66 +332,33 @@ class TabularCPD(DiscreteFactor):
         >>> df.query(
         ...     "CarValue=='FiftyThou' and Theft == 'True'"
         ... )  # doctest: +NORMALIZE_WHITESPACE
-        ThisCarCost                 HundredThou  Million   TenThou  Thousand
+        ThisCarCost                 Thousand   TenThou  HundredThou  Million
         ThisCarDam CarValue  Theft
-        Mild       FiftyThou True      0.950000      0.0  0.020000  0.030000
-        Moderate   FiftyThou True      0.998000      0.0  0.001000  0.001000
-        None       FiftyThou True      0.950000      0.0  0.010000  0.040000
-        Severe     FiftyThou True      0.999998      0.0  0.000001  0.000001
-        >>> # Probability sums up to zero, for every combination of evidence variables
-        >>> df.sum(axis=1)
-        ThisCarDam  CarValue    Theft
-        Mild        FiftyThou   False    1.0
-                                True     1.0
-                    FiveThou    False    1.0
-                                True     1.0
-                    Million     False    1.0
-                                True     1.0
-                    TenThou     False    1.0
-                                True     1.0
-                    TwentyThou  False    1.0
-                                True     1.0
-        Moderate    FiftyThou   False    1.0
-                                True     1.0
-                    FiveThou    False    1.0
-                                True     1.0
-                    Million     False    1.0
-                                True     1.0
-                    TenThou     False    1.0
-                                True     1.0
-                    TwentyThou  False    1.0
-                                True     1.0
-        None        FiftyThou   False    1.0
-                                True     1.0
-                    FiveThou    False    1.0
-                                True     1.0
-                    Million     False    1.0
-                                True     1.0
-                    TenThou     False    1.0
-                                True     1.0
-                    TwentyThou  False    1.0
-                                True     1.0
-        Severe      FiftyThou   False    1.0
-                                True     1.0
-                    FiveThou    False    1.0
-                                True     1.0
-                    Million     False    1.0
-                                True     1.0
-                    TenThou     False    1.0
-                                True     1.0
-                    TwentyThou  False    1.0
-                                True     1.0
-        dtype: float64
+        None       FiftyThou True   0.040000  0.010000     0.950000      0.0
+        Mild       FiftyThou True   0.030000  0.020000     0.950000      0.0
+        Moderate   FiftyThou True   0.001000  0.001000     0.998000      0.0
+        Severe     FiftyThou True   0.000001  0.000001     0.999998      0.0
+        >>> # Every row sums to one.
+        >>> bool(df.sum(axis=1).round(6).eq(1).all())
+        True
+        >>> model.get_cpds(node="Age").to_dataframe()  # doctest: +NORMALIZE_WHITESPACE
+        Age  Adolescent  Adult  Senior
+        0           0.2    0.6     0.2
         """
-        state_combinations_with_all_variables = pd.MultiIndex.from_product(
-            [self.state_names[var] for var in self.variables], names=self.variables
-        )
-        df_with_1_column = pd.DataFrame(
-            {"probability": self.values.flatten()},
-            index=state_combinations_with_all_variables,
-        )
-        df_with_prob_rowsum_to_1 = df_with_1_column["probability"].unstack(self.variable)
-        return df_with_prob_rowsum_to_1
+        values = compat_fns.to_numpy(arr=self.get_values()).T
+        columns = pd.Index(data=self.state_names[self.variable], name=self.variable)
+        evidence = self.variables[1:]
+
+        # Step 1: A CPD without evidence is a single row of state probabilities.
+        if not evidence:
+            return pd.DataFrame(data=values, columns=columns)
+
+        # Step 2: Otherwise there is one row per combination of evidence states, in the order of `get_values`.
+        if len(evidence) == 1:
+            index = pd.Index(data=self.state_names[evidence[0]], name=evidence[0])
+        else:
+            index = pd.MultiIndex.from_product(iterables=[self.state_names[var] for var in evidence], names=evidence)
+        return pd.DataFrame(data=values, index=index, columns=columns)
 
     def copy(self):
         """
