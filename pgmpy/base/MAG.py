@@ -103,26 +103,24 @@ class MAG(_CoreGraph):
         if v not in self.get_children(u):
             return False
 
-        into_u = self.get_neighbors(u, {"<-", "<>"})
         parents_v = self.get_parents(v)
         neighbors_v = self.get_neighbors(v)
-        for c in self.nodes:
-            if c in {u, v} or c in neighbors_v:
-                continue
-            # Condition 1: c *-> u directly.
-            if c in into_u:
-                return True
-            # Condition 2: a collider path from c into u whose intermediates are all parents of v.
-            for path in self.get_all_paths(c, u):
-                if len(path) < 3 or path[-2] not in into_u:
-                    continue
-                valid = True
-                for i in range(1, len(path) - 1):
-                    prev_node, curr_node, next_node = path[i - 1], path[i], path[i + 1]
-                    if (not self.is_collider(prev_node, curr_node, next_node)) or (curr_node not in parents_v):
-                        valid = False
-                        break
-                if valid:
+
+        # Step 1: Collect u and the parents of v that a bidirected path through parents of v joins to u. These are
+        #         the possible last nodes before u on a collider path into u.
+        collider_nodes = {u}
+        frontier = [u]
+        while frontier:
+            node = frontier.pop()
+            for spouse in self.get_spouses(node):
+                if spouse in parents_v and spouse not in collider_nodes:
+                    collider_nodes.add(spouse)
+                    frontier.append(spouse)
+
+        # Step 2: The edge is visible if a node not adjacent to v has an edge into one of them.
+        for node in collider_nodes:
+            for c in self.get_neighbors(node, {"<-", "<>"}):
+                if c not in neighbors_v:
                     return True
         return False
 

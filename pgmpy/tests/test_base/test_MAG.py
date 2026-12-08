@@ -208,6 +208,14 @@ class TestMAG:
         assert m.is_visible_edge("A", "D") is True
         assert m.is_visible_edge("B", "C") is False
 
+        # Collider paths into X; expected values from pcalg 2.7.11 visibleEdge
+        edges = [("C", "V", "->"), ("V", "X", "<>"), ("V", "Y", "->"), ("X", "Y", "->")]
+        assert MAG(edge_list=edges).is_visible_edge("X", "Y") is True
+        assert MAG(edge_list=[*edges, ("C", "Y", "->")]).is_visible_edge("X", "Y") is False
+        edges = [("C", "V2", "->"), ("V2", "V1", "<>"), ("V1", "X", "<>"), ("V1", "Y", "->"), ("X", "Y", "->")]
+        assert MAG(edge_list=[*edges, ("V2", "Y", "->")]).is_visible_edge("X", "Y") is True
+        assert MAG(edge_list=[*edges, ("V2", "Y", "<>")]).is_visible_edge("X", "Y") is False
+
     def test_lower_manipulation(self):
         m = MAG(edge_list=[("A", "B", "->"), ("C", "B", "->")])
         new = m.lower_manipulation({"A"})

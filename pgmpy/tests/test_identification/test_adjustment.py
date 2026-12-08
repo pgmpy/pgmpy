@@ -1,20 +1,56 @@
 import pytest
 
-from pgmpy.base import ADMG, DAG
+from pgmpy.base import ADMG, DAG, MAG, PDAG
 from pgmpy.identification import Adjustment
 
 
-def test_validate_admg():
-    # regression: validate() on an ADMG used to raise AttributeError (is_dconnected is DAG-only)
-    admg = ADMG(
-        edge_list=[("X", "Y", "->"), ("Z", "X", "->"), ("Z", "Y", "->")],
-        exposures={"X"},
-        outcomes={"Y"},
-    )
-    valid = admg.with_role("adjustment", ["Z"], inplace=False)
-    assert Adjustment(variant="all").validate(causal_graph=valid) is True
-    # without adjusting for Z, the parent Z stays m-connected to Y -> invalid
-    assert Adjustment(variant="all").validate(causal_graph=admg) is False
+@pytest.mark.parametrize(
+    ("graph_class", "edge_list", "adjustment", "expected"),
+    [
+        # Expected values from dagitty 0.3.4, with each bidirected edge written as `<->` in a dagitty `dag`
+        (ADMG, [("X", "Y", "->"), ("Z", "X", "->"), ("Z", "Y", "->")], ["Z"], True),
+        (ADMG, [("X", "Y", "->"), ("Z", "X", "->"), ("Z", "Y", "->")], [], False),
+        (ADMG, [("X", "Y", "->"), ("X", "Y", "<>")], [], False),
+        (ADMG, [("X", "M", "->"), ("M", "Y", "->"), ("X", "Z", "<>"), ("Z", "Y", "->"), ("M", "W", "->")], ["Z"], True),
+        (
+            ADMG,
+            [("X", "M", "->"), ("M", "Y", "->"), ("X", "Z", "<>"), ("Z", "Y", "->"), ("M", "W", "->")],
+            ["Z", "W"],
+            False,
+        ),
+        (
+            ADMG,
+            [("X", "M", "->"), ("M", "Y", "->"), ("X", "Z", "<>"), ("Z", "Y", "->"), ("M", "W", "->")],
+            ["Z", "M"],
+            False,
+        ),
+        (ADMG, [("X", "M", "->"), ("M", "Y", "->"), ("X", "Z", "<>"), ("Z", "Y", "->"), ("M", "W", "->")], [], False),
+        (ADMG, [("X", "Y", "->"), ("X", "C", "<>"), ("C", "Y", "<>")], ["C"], False),
+        (ADMG, [("X", "Y", "->"), ("X", "C", "<>"), ("C", "Y", "<>")], [], True),
+        # Expected values from pcalg 2.7.11: gac(amat, x, y, z, type = "cpdag")
+        (PDAG, [("X", "Z", "--"), ("Z", "Y", "--"), ("X", "Y", "--")], [], False),
+        (PDAG, [("X", "Z", "--"), ("Z", "Y", "--"), ("X", "Y", "--")], ["Z"], False),
+        (PDAG, [("A", "X", "->"), ("B", "X", "->"), ("X", "Y", "->"), ("A", "Y", "->")], ["A"], True),
+        (PDAG, [("A", "X", "->"), ("B", "X", "->"), ("X", "Y", "->"), ("A", "Y", "->")], [], False),
+        (PDAG, [("A", "X", "->"), ("B", "X", "->"), ("X", "Y", "->"), ("A", "Y", "->")], ["B"], False),
+        (PDAG, [("A", "X", "->"), ("B", "X", "->"), ("X", "Y", "->"), ("X", "W", "->"), ("Y", "W", "--")], [], True),
+        (
+            PDAG,
+            [("A", "X", "->"), ("B", "X", "->"), ("X", "Y", "->"), ("X", "W", "->"), ("Y", "W", "--")],
+            ["W"],
+            False,
+        ),
+        # Expected values from pcalg 2.7.11: gac(amat, x, y, z, type = "mag")
+        (MAG, [("Z", "X", "<>"), ("Z", "Y", "->"), ("X", "Y", "->")], ["Z"], False),
+        (MAG, [("Z", "X", "<>"), ("Z", "Y", "->"), ("X", "Y", "->")], [], False),
+        (MAG, [("C", "X", "->"), ("X", "Y", "->")], [], True),
+        (MAG, [("C", "V", "->"), ("V", "X", "<>"), ("V", "Y", "->"), ("X", "Y", "->")], ["V"], True),
+        (MAG, [("C", "V", "->"), ("V", "X", "<>"), ("V", "Y", "->"), ("X", "Y", "->")], [], False),
+    ],
+)
+def test_validate_admg_pdag_mag(graph_class, edge_list, adjustment, expected):
+    graph = graph_class(edge_list=edge_list, roles={"exposures": "X", "outcomes": "Y", "adjustment": adjustment})
+    assert Adjustment().validate(causal_graph=graph) is expected
 
 
 @pytest.fixture
@@ -93,7 +129,42 @@ def test_is_valid_adjustment_set():
             "adjustment": {"z2"},
         },
     )
-    assert Adjustment(variant="minimal").validate(dag)
+    assert not Adjustment(variant="minimal").validate(dag)
+
+    dag = DAG(
+        [("X", "Y"), ("Z", "X"), ("Z", "Y")],
+        roles={"exposures": "X", "outcomes": "Y", "adjustment": {"X", "Z"}},
+    )
+    with pytest.raises(ValueError, match=r"\['X'\] have both the `adjustment` and the `exposures` role"):
+        Adjustment(variant="minimal").validate(dag)
+
+    dag = DAG(
+        [("Z", "X"), ("Z", "Y")],
+        roles={"exposures": "X", "outcomes": "Y", "adjustment": {"Y"}},
+    )
+    with pytest.raises(ValueError, match=r"\['Y'\] have both the `adjustment` and the `outcomes` role"):
+        Adjustment(variant="minimal").validate(dag)
+
+
+# Expected values from dagitty 0.3.4: isAdjustmentSet(g, adjustment, exposure = exposures, outcome = outcomes)
+@pytest.mark.parametrize(
+    ("edges", "exposures", "outcomes", "adjustment", "expected"),
+    [
+        ([("X", "M"), ("M", "Y")], ["X"], ["Y"], ["M"], False),
+        ([("X", "Y"), ("X", "C"), ("Y", "C")], ["X"], ["Y"], ["C"], False),
+        ([("A", "X"), ("A", "Y"), ("X", "M"), ("M", "Y")], ["X"], ["Y"], ["A", "M"], False),
+        ([("A", "X"), ("A", "Y"), ("X", "M"), ("M", "Y")], ["X"], ["Y"], ["A"], True),
+        ([("X", "Y"), ("X", "W"), ("U", "W"), ("U", "Y")], ["X"], ["Y"], ["W"], False),
+        ([("X", "Y"), ("X", "W"), ("U", "W"), ("U", "Y")], ["X"], ["Y"], ["W", "U"], True),
+        ([("X", "Y"), ("X", "W"), ("U", "W"), ("U", "Y")], ["X"], ["Y"], [], True),
+        ([("x1", "w"), ("w", "x2"), ("x2", "y"), ("u", "w"), ("u", "y")], ["x1", "x2"], ["y"], ["w"], False),
+        ([("x1", "w"), ("w", "x2"), ("x2", "y"), ("u", "w"), ("u", "y")], ["x1", "x2"], ["y"], ["w", "u"], True),
+        ([("x1", "w"), ("w", "x2"), ("x2", "y"), ("u", "w"), ("u", "y")], ["x1", "x2"], ["y"], ["u"], True),
+    ],
+)
+def test_validate_adjustment_criterion(edges, exposures, outcomes, adjustment, expected):
+    dag = DAG(edges, roles={"exposures": exposures, "outcomes": outcomes, "adjustment": adjustment})
+    assert Adjustment().validate(causal_graph=dag) is expected
 
 
 def test_get_minimal_adjustment_set():
@@ -162,6 +233,45 @@ def test_minimal_adjustment_set_excludes_forbidden_nodes():
     dag_reverse = DAG([("Y", "X")], roles={"exposures": "X", "outcomes": "Y"})
     _, success = Adjustment(variant="minimal").identify(dag_reverse)
     assert not success
+
+
+# Expected sets from dagitty 0.3.4: adjustmentSets(g, "X", "Y", type = "minimal") and type = "all", with each graph
+# written as a dagitty `dag` (bidirected edges as `<->`), `pdag` or `mag`
+@pytest.mark.parametrize(
+    ("graph_class", "edge_list", "minimal_set", "all_sets"),
+    [
+        (PDAG, [("A", "X", "->"), ("B", "X", "->"), ("X", "Y", "->"), ("A", "Y", "->")], {"A"}, [{"A"}, {"A", "B"}]),
+        (PDAG, [("X", "Z", "--"), ("Z", "Y", "--"), ("X", "Y", "--")], None, []),
+        (ADMG, [("Z", "X", "->"), ("X", "Y", "->"), ("Z", "Y", "<>")], {"Z"}, [{"Z"}]),
+        (ADMG, [("X", "Y", "->"), ("X", "Y", "<>")], None, []),
+        (ADMG, [("X", "M", "->"), ("M", "Y", "->"), ("X", "Y", "<>")], None, []),
+        (MAG, [("C", "V", "->"), ("V", "X", "<>"), ("V", "Y", "->"), ("X", "Y", "->")], {"V"}, [{"V"}, {"C", "V"}]),
+        (MAG, [("Z", "X", "<>"), ("Z", "Y", "->"), ("X", "Y", "->")], None, []),
+    ],
+)
+def test_identify_admg_pdag_mag(graph_class, edge_list, minimal_set, all_sets):
+    graph = graph_class(edge_list=edge_list, roles={"exposures": "X", "outcomes": "Y"})
+
+    adjusted_graph, success = Adjustment(variant="minimal").identify(graph)
+    assert success is (minimal_set is not None)
+    assert set(adjusted_graph.get_role("adjustment")) == (minimal_set or set())
+
+    adjusted_graphs, success = Adjustment(variant="all").identify(graph)
+    assert success is bool(all_sets)
+    assert {frozenset(g.get_role("adjustment")) for g in adjusted_graphs} == {frozenset(s) for s in all_sets}
+
+
+def test_all_adjustment_sets():
+    # Expected sets from dagitty 0.3.4: adjustmentSets(g, exposures, outcomes, type = "all")
+    dag = DAG([("Z", "X"), ("Z", "Y"), ("X", "Y"), ("Z", "W")], roles={"exposures": "X", "outcomes": "Y"})
+    adjusted_graphs, success = Adjustment(variant="all").identify(dag)
+    assert success
+    assert {frozenset(g.get_role("adjustment")) for g in adjusted_graphs} == {frozenset({"Z"}), frozenset({"Z", "W"})}
+
+    dag = DAG([("Z", "X"), ("Z", "Y"), ("X", "Y"), ("X2", "Y")], roles={"exposures": ["X", "X2"], "outcomes": "Y"})
+    adjusted_graphs, success = Adjustment(variant="all").identify(dag)
+    assert success
+    assert {frozenset(g.get_role("adjustment")) for g in adjusted_graphs} == {frozenset({"Z"})}
 
 
 class TestBackdoorPaths:
