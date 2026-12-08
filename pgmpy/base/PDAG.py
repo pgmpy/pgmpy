@@ -242,7 +242,7 @@ class PDAG(_CoreGraph):
 
     def to_dag(self) -> "DAG":
         """
-        Returns one possible DAG represented by this PDAG.
+        Returns one possible DAG represented by this PDAG, with its roles.
 
         Returns
         -------
@@ -264,7 +264,8 @@ class PDAG(_CoreGraph):
         dag = DAG()
         dag.add_nodes_from(self.nodes())
         dag.add_edges_from(self.directed_edges)
-        dag.latents = self.latents
+        for role, variables in self.get_role_dict().items():
+            dag.with_role(role=role, variables=variables, inplace=True)
 
         pdag = self.copy()
         while pdag.number_of_nodes() > 0:

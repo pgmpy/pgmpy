@@ -369,3 +369,49 @@ class TestGraphAlgorithmMixin:
     #     assert set(subgraph.nodes()) == {"A", "B", "C", "D", "E"}
     #     assert set(subgraph.get_edges(data=True)) == {("A", "B", "->"), ("B", "C", "->")}
     #     assert subgraph.latents == {"E"}
+
+
+@pytest.mark.parametrize(
+    ("graph", "exposures", "outcomes", "proper_causal_path_nodes", "possible_descendants", "amenable"),
+    [
+        (
+            DAG([("X", "M"), ("M", "Y"), ("X", "W"), ("Z", "X"), ("Z", "Y"), ("M", "D")]),
+            ["X"],
+            ["Y"],
+            {"M", "Y"},
+            {"D", "M", "Y"},
+            True,
+        ),
+        (DAG([("X1", "X2"), ("X2", "Y"), ("X1", "M"), ("M", "Y")]), ["X1", "X2"], ["Y"], {"M", "Y"}, {"M", "Y"}, True),
+        (
+            PDAG(edge_list=[("X", "M", "--"), ("M", "Y", "->"), ("X", "W", "->"), ("Z", "Y", "->")]),
+            ["X"],
+            ["Y"],
+            {"M", "Y"},
+            {"M", "W", "X", "Y"},
+            False,
+        ),
+        (
+            PDAG(edge_list=[("A", "X", "->"), ("B", "X", "->"), ("X", "Y", "->"), ("A", "Y", "->")]),
+            ["X"],
+            ["Y"],
+            {"Y"},
+            {"Y"},
+            True,
+        ),
+        (ADMG(edge_list=[("Z", "X", "->"), ("X", "Y", "->"), ("X", "Y", "<>")]), ["X"], ["Y"], {"Y"}, {"Y"}, True),
+        (
+            MAG(edge_list=[("C", "V", "->"), ("V", "X", "<>"), ("V", "Y", "->"), ("X", "Y", "->")]),
+            ["X"],
+            ["Y"],
+            {"Y"},
+            {"Y"},
+            True,
+        ),
+        (MAG(edge_list=[("Z", "X", "<>"), ("Z", "Y", "->"), ("X", "Y", "->")]), ["X"], ["Y"], {"Y"}, {"Y"}, False),
+    ],
+)
+def test_proper_causal_paths(graph, exposures, outcomes, proper_causal_path_nodes, possible_descendants, amenable):
+    assert graph.get_proper_causal_path_nodes(exposures=exposures, outcomes=outcomes) == proper_causal_path_nodes
+    assert graph.get_possible_descendants(nodes=proper_causal_path_nodes) == possible_descendants
+    assert graph.is_amenable(exposures=exposures, outcomes=outcomes) is amenable

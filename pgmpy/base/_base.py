@@ -1312,6 +1312,31 @@ class _CoreGraph(nx.MultiGraph, _GraphAlgorithms, _GraphRolesMixin, _GraphPlotti
                 queue.extend(self.get_children(current))
         return descendants
 
+    def get_possible_descendants(self, nodes: Hashable | Iterable[Hashable]) -> set[Hashable]:
+        """
+        Returns the possible descendants of `nodes`, including `nodes`.
+
+        A possible descendant is reachable along directed (``->``) and undirected (``--``) edges.
+
+        Parameters
+        ----------
+        nodes : Hashable or iterable of Hashable
+            A single node, or a list/set of nodes; possible descendants are unioned over the collection.
+
+        Examples
+        --------
+        >>> from pgmpy.base import PDAG
+        >>> pdag = PDAG(edge_list=[("A", "B", "->"), ("B", "C", "--"), ("D", "C", "->")])
+        >>> sorted(pdag.get_possible_descendants("A"))
+        ['A', 'B', 'C']
+        """
+        nodes = list(nodes) if isinstance(nodes, (list, set, frozenset)) else [nodes]
+        edge_types = {"->", "--"} & self.SUPPORTED_EDGE_TYPES
+        possible_descendants = set()
+        for node in nodes:
+            possible_descendants.update(self.get_reachable_nodes(node=node, edge_types=edge_types))
+        return possible_descendants
+
     def get_reachable_nodes(self, node: Hashable, edge_types: str | Iterable[str] | None = None) -> set[Hashable]:
         """
         Returns a set of reachable nodes in the graph.

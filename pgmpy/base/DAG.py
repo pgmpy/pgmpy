@@ -1038,6 +1038,107 @@ class DAG(_GraphRolesMixin, nx.DiGraph):
         ancestors_list.update(nodes)
         return ancestors_list
 
+    def get_possible_descendants(self, nodes: Hashable | Iterable[Hashable]) -> set[Hashable]:
+        """
+        Returns the descendants of `nodes`, including `nodes`.
+
+        In a DAG every possible descendant is a descendant. This matches
+        :meth:`pgmpy.base.PDAG.get_possible_descendants` for the other graph classes.
+
+        Parameters
+        ----------
+        nodes : Hashable or iterable of Hashable
+            A single node, or a list/set of nodes; descendants are unioned over the collection.
+
+        Examples
+        --------
+        >>> from pgmpy.base import DAG
+        >>> dag = DAG([("A", "B"), ("B", "C"), ("D", "C")])
+        >>> sorted(dag.get_possible_descendants("A"))
+        ['A', 'B', 'C']
+        """
+        nodes = list(nodes) if isinstance(nodes, (list, set, frozenset)) else [nodes]
+        descendants = set(nodes)
+        for node in nodes:
+            descendants.update(nx.descendants(G=self, source=node))
+        return descendants
+
+    def get_proper_causal_path_nodes(
+        self, exposures: Iterable[Hashable], outcomes: Iterable[Hashable]
+    ) -> set[Hashable]:
+        """
+        Returns the nodes, other than `exposures`, on proper causal paths from `exposures` to `outcomes`.
+
+        A proper causal path is a directed path from an exposure to an outcome with no other exposure on it.
+
+        Parameters
+        ----------
+        exposures : iterable of Hashable
+            The exposure variables.
+
+        outcomes : iterable of Hashable
+            The outcome variables.
+
+        Examples
+        --------
+        >>> from pgmpy.base import DAG
+        >>> dag = DAG([("X", "M"), ("M", "Y"), ("X", "W"), ("Z", "X"), ("Z", "Y")])
+        >>> sorted(dag.get_proper_causal_path_nodes(exposures=["X"], outcomes=["Y"]))
+        ['M', 'Y']
+
+        References
+        ----------
+        - :footcite:t:`vanderzander_2019`
+        """
+        exposures = set(exposures)
+
+        # Step 1: Find the nodes that the exposures reach without entering another exposure.
+        visited = set(exposures)
+        frontier = list(exposures)
+        while frontier:
+            node = frontier.pop()
+            for child in self.successors(node):
+                if child not in visited:
+                    visited.add(child)
+                    frontier.append(child)
+        descendants = visited - exposures
+
+        # Step 2: Find the nodes that reach the outcomes without leaving an exposure.
+        visited = exposures | set(outcomes)
+        frontier = list(outcomes)
+        while frontier:
+            node = frontier.pop()
+            for parent in self.predecessors(node):
+                if parent not in visited:
+                    visited.add(parent)
+                    frontier.append(parent)
+        ancestors = visited - exposures
+
+        return descendants & ancestors
+
+    def is_amenable(self, exposures: Iterable[Hashable], outcomes: Iterable[Hashable]) -> bool:
+        """
+        Checks if every proper causal path from `exposures` to `outcomes` starts with a visible directed edge.
+
+        Every DAG is amenable, so this always returns True. This matches :meth:`pgmpy.base.PDAG.is_amenable` for the
+        other graph classes.
+
+        Parameters
+        ----------
+        exposures : iterable of Hashable
+            The exposure variables.
+
+        outcomes : iterable of Hashable
+            The outcome variables.
+
+        Examples
+        --------
+        >>> from pgmpy.base import DAG
+        >>> DAG([("X", "Y")]).is_amenable(exposures=["X"], outcomes=["Y"])
+        True
+        """
+        return True
+
     def to_pdag(self):
         """
         Returns the CPDAG (Completed Partial DAG) of the DAG representing the equivalence class

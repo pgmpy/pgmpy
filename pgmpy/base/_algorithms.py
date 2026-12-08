@@ -344,6 +344,121 @@ class _GraphAlgorithms:
             raise ValueError(f"Node {v} not in graph.")
         return v not in self.get_mconnected_nodes(u, conditioning_set=z)
 
+    def get_proper_causal_path_nodes(
+        self, exposures: Iterable[Hashable], outcomes: Iterable[Hashable]
+    ) -> set[Hashable]:
+        """
+        Returns the nodes, other than `exposures`, on proper possibly causal paths from `exposures` to `outcomes`.
+
+        These are the nodes that the exposures reach, and that reach the outcomes, along directed (``->``) and
+        undirected (``--``) edges without passing through another exposure.
+
+        Parameters
+        ----------
+        exposures : iterable of Hashable
+            The exposure variables.
+
+        outcomes : iterable of Hashable
+            The outcome variables.
+
+        Examples
+        --------
+        >>> from pgmpy.base import PDAG
+        >>> pdag = PDAG(edge_list=[("X", "M", "--"), ("M", "Y", "->"), ("X", "W", "->"), ("Z", "Y", "->")])
+        >>> sorted(pdag.get_proper_causal_path_nodes(exposures=["X"], outcomes=["Y"]))
+        ['M', 'Y']
+
+        References
+        ----------
+        - :footcite:t:`perkovic_2018`
+        """
+        exposures = set(exposures)
+        forward_edge_types = {"->", "--"} & self.SUPPORTED_EDGE_TYPES
+        backward_edge_types = {"<-", "--"} & self.SUPPORTED_EDGE_TYPES
+
+        # Step 1: Find the nodes that the exposures reach without entering another exposure.
+        visited = set(exposures)
+        frontier = list(exposures)
+        while frontier:
+            node = frontier.pop()
+            for neighbor in self.get_neighbors(node=node, edge_types=forward_edge_types):
+                if neighbor not in visited:
+                    visited.add(neighbor)
+                    frontier.append(neighbor)
+        descendants = visited - exposures
+
+        # Step 2: Find the nodes that reach the outcomes without leaving an exposure.
+        visited = exposures | set(outcomes)
+        frontier = list(outcomes)
+        while frontier:
+            node = frontier.pop()
+            for neighbor in self.get_neighbors(node=node, edge_types=backward_edge_types):
+                if neighbor not in visited:
+                    visited.add(neighbor)
+                    frontier.append(neighbor)
+        ancestors = visited - exposures
+
+        return descendants & ancestors
+
+    def is_visible_edge(self, u: Hashable, v: Hashable) -> bool:
+        """
+        Whether the directed edge ``u -> v`` is visible.
+
+        Only MAGs have invisible directed edges (see :meth:`pgmpy.base.MAG.is_visible_edge`); here every directed edge
+        is visible.
+
+        Parameters
+        ----------
+        u, v : Hashable
+            The tail and head of the directed edge.
+
+        Examples
+        --------
+        >>> from pgmpy.base import PDAG
+        >>> pdag = PDAG(edge_list=[("A", "B", "->"), ("B", "C", "--")])
+        >>> pdag.is_visible_edge(u="A", v="B"), pdag.is_visible_edge(u="B", v="C")
+        (True, False)
+        """
+        return v in self.get_children(nodes=u)
+
+    def is_amenable(self, exposures: Iterable[Hashable], outcomes: Iterable[Hashable]) -> bool:
+        """
+        Checks if every proper possibly causal path from `exposures` to `outcomes` starts with a visible directed edge.
+
+        An adjustment set can exist only if the graph is amenable. DAGs and ADMGs are always amenable.
+
+        Parameters
+        ----------
+        exposures : iterable of Hashable
+            The exposure variables.
+
+        outcomes : iterable of Hashable
+            The outcome variables.
+
+        Examples
+        --------
+        >>> from pgmpy.base import PDAG
+        >>> pdag = PDAG(edge_list=[("A", "X", "->"), ("X", "Y", "--")])
+        >>> pdag.is_amenable(exposures=["X"], outcomes=["Y"])
+        False
+
+        References
+        ----------
+        - :footcite:t:`perkovic_2018`
+        """
+        proper_causal_path_nodes = self.get_proper_causal_path_nodes(exposures=exposures, outcomes=outcomes)
+        forward_edge_types = {"->", "--"} & self.SUPPORTED_EDGE_TYPES
+        for exposure in exposures:
+            for node in self.get_neighbors(node=exposure, edge_types=forward_edge_types):
+                # Step 1: Skip the edges that do not start a proper possibly causal path.
+                if node not in proper_causal_path_nodes:
+                    continue
+
+                # Step 2: The edge must be a visible directed edge out of the exposure.
+                if not self.is_visible_edge(u=exposure, v=node):
+                    return False
+        return True
+
     def has_path(self, source: Hashable, target: Hashable, edge_types: str | Iterable[str] | None = None) -> bool:
         """
         Check whether a path from `source` to `target` exists, following only edges of `edge_types`.

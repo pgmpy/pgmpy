@@ -1,5 +1,3 @@
-import networkx as nx
-
 from pgmpy.base import ADMG, DAG, MAG, PDAG
 from pgmpy.identification import BaseGraphicalIdentification
 from pgmpy.utils.sets import _powerset
@@ -102,7 +100,9 @@ class Adjustment(BaseGraphicalIdentification):
         - :footcite:t:`perkovic_2018`
         """
         model = causal_graph if inplace else causal_graph.copy()
-        proper_causal_path_nodes = self._get_proper_causal_path_nodes(causal_graph)
+        proper_causal_path_nodes = causal_graph.get_proper_causal_path_nodes(
+            exposures=causal_graph.get_role("exposures"), outcomes=causal_graph.get_role("outcomes")
+        )
         for exposure in causal_graph.get_role("exposures"):
             for child in causal_graph.get_children(exposure):
                 if child not in proper_causal_path_nodes:
@@ -112,77 +112,6 @@ class Adjustment(BaseGraphicalIdentification):
                 else:
                     model.remove_edge(u=exposure, v=child, edge_type="->")
         return model
-
-    def _get_possibly_directed_graph(self, causal_graph):
-        """
-        Returns a `networkx.DiGraph` with an arc for each direction in which a causal path can follow an edge.
-
-        A directed edge ``u -> v`` gives the arc ``u -> v``, and an undirected edge ``u -- v`` gives both arcs.
-
-        Parameters
-        ----------
-        causal_graph: pgmpy.base.DAG, pgmpy.base.PDAG, pgmpy.base.ADMG, or pgmpy.base.MAG
-            The causal graph.
-
-        Examples
-        --------
-        >>> from pgmpy.base import PDAG
-        >>> from pgmpy.identification import Adjustment
-        >>> pdag = PDAG(edge_list=[("A", "X", "->"), ("X", "Y", "--")])
-        >>> sorted(Adjustment()._get_possibly_directed_graph(pdag).edges())
-        [('A', 'X'), ('X', 'Y'), ('Y', 'X')]
-        """
-        if isinstance(causal_graph, DAG):
-            return causal_graph
-        possibly_directed_graph = causal_graph.get_directed_graph()
-        for u, v in causal_graph.get_edges(data=False, edge_types={"--"}):
-            possibly_directed_graph.add_edges_from(ebunch_to_add=[(u, v), (v, u)])
-        return possibly_directed_graph
-
-    def _get_proper_causal_path_nodes(self, causal_graph):
-        """
-        Returns the nodes, other than the exposures, on proper causal paths from `exposures` to `outcomes`.
-
-        A proper causal path is a directed path from an exposure to an outcome with no other exposure on it. On PDAGs
-        and MAGs, it can also follow undirected edges, i.e. it is a possibly causal path.
-
-        Parameters
-        ----------
-        causal_graph: pgmpy.base.DAG, pgmpy.base.PDAG, pgmpy.base.ADMG, or pgmpy.base.MAG
-            The causal graph with roles `exposures` and `outcomes`.
-
-        Examples
-        --------
-        >>> from pgmpy.base import DAG
-        >>> from pgmpy.identification import Adjustment
-        >>> dag = DAG(
-        ...     [("X", "M"), ("M", "Y"), ("X", "W"), ("Z", "X"), ("Z", "Y")],
-        ...     roles={"exposures": "X", "outcomes": "Y"},
-        ... )
-        >>> sorted(Adjustment()._get_proper_causal_path_nodes(dag))
-        ['M', 'Y']
-        """
-        exposures = causal_graph.get_role("exposures")
-        outcomes = causal_graph.get_role("outcomes")
-        possibly_directed_graph = self._get_possibly_directed_graph(causal_graph)
-
-        # Step 1: Descendants of the exposures along (possibly) directed paths that do not enter another exposure.
-        without_edges_into_exposures = nx.restricted_view(
-            G=possibly_directed_graph, nodes=[], edges=possibly_directed_graph.in_edges(exposures)
-        )
-        descendants = set()
-        for exposure in exposures:
-            descendants.update(nx.descendants(G=without_edges_into_exposures, source=exposure))
-
-        # Step 2: Ancestors of the outcomes along (possibly) directed paths that do not leave an exposure.
-        without_edges_out_of_exposures = nx.restricted_view(
-            G=possibly_directed_graph, nodes=[], edges=possibly_directed_graph.out_edges(exposures)
-        )
-        ancestors = set(outcomes)
-        for outcome in outcomes:
-            ancestors.update(nx.ancestors(G=without_edges_out_of_exposures, source=outcome))
-
-        return descendants & ancestors
 
     def _get_forbidden_nodes(self, causal_graph):
         """
@@ -207,95 +136,11 @@ class Adjustment(BaseGraphicalIdentification):
         >>> sorted(Adjustment()._get_forbidden_nodes(dag))
         ['D', 'M', 'X', 'Y']
         """
-        proper_causal_path_nodes = self._get_proper_causal_path_nodes(causal_graph)
-        possibly_directed_graph = self._get_possibly_directed_graph(causal_graph)
-
-        forbidden = set(causal_graph.get_role("exposures"))
-        for node in proper_causal_path_nodes:
-            forbidden.add(node)
-            forbidden.update(nx.descendants(G=possibly_directed_graph, source=node))
-        return forbidden
-
-    def _is_amenable(self, causal_graph):
-        """
-        Checks if every proper possibly causal path from `exposures` to `outcomes` starts with a visible directed edge.
-
-        If a first edge is undirected (PDAGs and MAGs) or not visible (MAGs), no adjustment set exists. DAGs and ADMGs
-        are always amenable.
-
-        Parameters
-        ----------
-        causal_graph: pgmpy.base.DAG, pgmpy.base.PDAG, pgmpy.base.ADMG, or pgmpy.base.MAG
-            The causal graph with roles `exposures` and `outcomes`.
-
-        Examples
-        --------
-        >>> from pgmpy.base import PDAG
-        >>> from pgmpy.identification import Adjustment
-        >>> pdag = PDAG(edge_list=[("X", "Y", "--")], roles={"exposures": "X", "outcomes": "Y"})
-        >>> Adjustment()._is_amenable(pdag)
-        False
-        """
         exposures = causal_graph.get_role("exposures")
-        outcomes = causal_graph.get_role("outcomes")
-        possibly_directed_graph = self._get_possibly_directed_graph(causal_graph)
-        without_exposures = nx.restricted_view(G=possibly_directed_graph, nodes=exposures, edges=[])
-
-        for exposure in exposures:
-            for node in possibly_directed_graph.successors(n=exposure):
-                # Step 1: Skip the edges that do not start a proper possibly causal path to an outcome.
-                if node in exposures:
-                    continue
-                reachable = nx.descendants(G=without_exposures, source=node) | {node}
-                if not reachable.intersection(outcomes):
-                    continue
-
-                # Step 2: The edge must be directed out of the exposure and, on a MAG, visible.
-                if node not in causal_graph.get_children(nodes=exposure):
-                    return False
-                if isinstance(causal_graph, MAG) and not causal_graph.is_visible_edge(u=exposure, v=node):
-                    return False
-        return True
-
-    def _get_dag(self, causal_graph):
-        """
-        Returns a DAG, with the roles of `causal_graph`, in which d-separation gives its separation statements.
-
-        A PDAG gives a DAG that it represents. An ADMG or a MAG gives its canonical DAG, with a latent parent for each
-        bidirected edge.
-
-        Parameters
-        ----------
-        causal_graph: pgmpy.base.DAG, pgmpy.base.PDAG, pgmpy.base.ADMG, or pgmpy.base.MAG
-            The causal graph.
-
-        Examples
-        --------
-        >>> from pgmpy.base import MAG
-        >>> from pgmpy.identification import Adjustment
-        >>> mag = MAG(edge_list=[("V", "X", "<>"), ("X", "Y", "->")], roles={"exposures": "X", "outcomes": "Y"})
-        >>> sorted(Adjustment()._get_dag(mag).edges())
-        [('U_V_X', 'V'), ('U_V_X', 'X'), ('X', 'Y')]
-        """
-        if isinstance(causal_graph, DAG):
-            return causal_graph
-
-        if isinstance(causal_graph, PDAG):
-            dag = causal_graph.to_dag()
-            for role, variables in causal_graph.get_role_dict().items():
-                dag.with_role(role=role, variables=variables, inplace=True)
-            return dag
-
-        if isinstance(causal_graph, ADMG):
-            return causal_graph.to_dag()
-
-        if causal_graph.get_edges(data=False, edge_types={"--"}):
-            raise NotImplementedError("Adjustment sets are not implemented for MAGs with undirected (selection) edges.")
-        admg = ADMG(edge_list=causal_graph.get_edges(data=True))
-        admg.add_nodes_from(causal_graph.nodes())
-        for role, variables in causal_graph.get_role_dict().items():
-            admg.with_role(role=role, variables=variables, inplace=True)
-        return admg.to_dag()
+        proper_causal_path_nodes = causal_graph.get_proper_causal_path_nodes(
+            exposures=exposures, outcomes=causal_graph.get_role("outcomes")
+        )
+        return set(exposures) | causal_graph.get_possible_descendants(nodes=proper_causal_path_nodes)
 
     def _identify(self, causal_graph):
         """
@@ -330,12 +175,13 @@ class Adjustment(BaseGraphicalIdentification):
                 return causal_graph, False
 
             # Step 1.2: No adjustment set exists if the graph is not amenable.
-            if not self._is_amenable(causal_graph):
+            if not causal_graph.is_amenable(exposures=[exposure], outcomes=[outcome]):
                 return causal_graph, False
 
             # Step 1.3: Find a minimal d-separator without forbidden nodes in the proper backdoor graph of a DAG with
             #           the same separation statements.
-            backdoor_graph = self._get_proper_backdoor_graph(self._get_dag(causal_graph), inplace=False)
+            dag = causal_graph if isinstance(causal_graph, DAG) else causal_graph.to_dag()
+            backdoor_graph = self._get_proper_backdoor_graph(dag, inplace=False)
             adjustment_set = backdoor_graph.minimal_dseparator(
                 start=exposure, end=outcome, exclude=self._get_forbidden_nodes(causal_graph)
             )
@@ -357,7 +203,9 @@ class Adjustment(BaseGraphicalIdentification):
         #         variables, and return all that are valid.
         elif self.variant == "all":
             # Step 3.1: No adjustment set exists if the graph is not amenable.
-            if not self._is_amenable(causal_graph):
+            if not causal_graph.is_amenable(
+                exposures=causal_graph.get_role("exposures"), outcomes=causal_graph.get_role("outcomes")
+            ):
                 return [], False
 
             # Step 3.2: The candidates are the observed variables that are neither forbidden nor outcomes.
@@ -418,7 +266,7 @@ class Adjustment(BaseGraphicalIdentification):
                 )
 
         # Step 2: The graph must be amenable relative to the exposures and outcomes.
-        if not self._is_amenable(causal_graph):
+        if not causal_graph.is_amenable(exposures=exposures, outcomes=outcomes):
             return False
 
         # Step 3: The adjustment set must not contain a forbidden node.
@@ -427,7 +275,7 @@ class Adjustment(BaseGraphicalIdentification):
 
         # Step 4: The adjustment set must d-separate (m-separate) every exposure from every outcome in the proper
         #         backdoor graph. On a PDAG, use a DAG that it represents.
-        separation_graph = self._get_dag(causal_graph) if isinstance(causal_graph, PDAG) else causal_graph
+        separation_graph = causal_graph.to_dag() if isinstance(causal_graph, PDAG) else causal_graph
         backdoor_graph = self._get_proper_backdoor_graph(separation_graph, inplace=False)
         for exposure in exposures:
             for outcome in outcomes:

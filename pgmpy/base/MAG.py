@@ -1,6 +1,10 @@
 from itertools import combinations
+from typing import TYPE_CHECKING
 
 from pgmpy.base._base import _CoreGraph
+
+if TYPE_CHECKING:
+    from pgmpy.base import DAG
 
 
 class MAG(_CoreGraph):
@@ -123,6 +127,40 @@ class MAG(_CoreGraph):
                 if c not in neighbors_v:
                     return True
         return False
+
+    def to_dag(self, latent_prefix: str = "U") -> "DAG":
+        """
+        Returns the canonical DAG of the MAG, with an explicit latent variable for each bidirected edge.
+
+        It is the canonical DAG of the MAG read as an ADMG (:meth:`pgmpy.base.ADMG.to_dag`), and keeps the roles.
+
+        Parameters
+        ----------
+        latent_prefix : str (default: "U")
+            Prefix of the names of the new latent nodes.
+
+        Raises
+        ------
+        NotImplementedError
+            If the MAG has undirected (selection) edges.
+
+        Examples
+        --------
+        >>> from pgmpy.base import MAG
+        >>> mag = MAG(edge_list=[("V", "X", "<>"), ("X", "Y", "->")])
+        >>> sorted(mag.to_dag().edges())
+        [('U_V_X', 'V'), ('U_V_X', 'X'), ('X', 'Y')]
+        """
+        from pgmpy.base import ADMG
+
+        if self.get_edges(data=False, edge_types={"--"}):
+            raise NotImplementedError("to_dag is not implemented for MAGs with undirected (selection) edges.")
+
+        admg = ADMG(edge_list=self.get_edges(data=True))
+        admg.add_nodes_from(self.nodes())
+        for role, variables in self.get_role_dict().items():
+            admg.with_role(role=role, variables=variables, inplace=True)
+        return admg.to_dag(latent_prefix=latent_prefix)
 
     def lower_manipulation(self, X, inplace=False):
         """
