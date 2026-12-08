@@ -10,6 +10,7 @@ from .IGCI import IGCI
 from .LLMPairwise import LLMPairwise
 from .MMHC import MMHC
 from .PC import PC
+from .PCMCI import PCMCI
 from .R2Sort import R2Sort
 from .SP import SP
 from .TAN import TAN
@@ -34,4 +35,5 @@ __all__ = [
     "TAN",
     "TOPIC",
     "VarSort",
+    "PCMCI",
 ]
