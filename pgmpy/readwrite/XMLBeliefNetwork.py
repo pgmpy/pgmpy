@@ -38,6 +38,7 @@ class XBNReader(BaseReader):
 
     format_name = "xbn"
     file_extensions = ["xbn"]
+    structure_only = False
 
     def __init__(self, path=None, string=None):
         super().__init__(path=path, string=string)

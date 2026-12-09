@@ -10,18 +10,18 @@ import numpy as np
 import pandas as pd
 
 from pgmpy import logger
+from pgmpy.base._file_io import _FileIOMixin
 from pgmpy.base._mixin_roles import _GraphRolesMixin
 from pgmpy.ci_tests import BaseCITest, get_ci_test
 from pgmpy.independencies import Independencies
 from pgmpy.utils._random import _rename_to_rng
 from pgmpy.utils._warnings import _warn_external
-from pgmpy.utils.parser import parse_dagitty, parse_lavaan
 
 if TYPE_CHECKING:
     from pgmpy.base import ADMG
 
 
-class DAG(_GraphRolesMixin, nx.DiGraph):
+class DAG(_FileIOMixin, _GraphRolesMixin, nx.DiGraph):
     """Directed Graphical Model, graph with vertex roles.
 
     Each node in the graph can represent either a random variable, ``Factor``,
@@ -222,127 +222,29 @@ class DAG(_GraphRolesMixin, nx.DiGraph):
         string: str | None = None,
         filename: str | PathLike | None = None,
     ) -> DAG:
-        """
-        Initializes a `DAG` instance using lavaan syntax.
+        """Deprecated, use ``load(filename, filetype="lavaan")`` or ``pgmpy.readwrite.LavaanReader`` instead."""
+        from pgmpy.readwrite import LavaanReader
 
-        Parameters
-        ----------
-        string: str (default: None)
-            A `lavaan` style multiline set of regression equation representing the model.
-            Refer http://lavaan.ugent.be/tutorial/syntax1.html for details.
-
-        filename: str (default: None)
-            The filename of the file containing the model in lavaan syntax.
-
-        Warns
-        -----
-        UserWarning
-            If residual correlations are ignored when constructing the DAG.
-
-        Examples
-        --------
-        """
-        if filename:
-            with open(filename) as f:
-                lavaan_str = f.readlines()
-        elif string:
-            lavaan_str = string.split("\n")
-        else:
-            raise ValueError("Either `filename` or `string` need to be specified")
-        ebunch, latents, err_corr, _ = parse_lavaan(lavaan_str)
-        if err_corr:
-            _warn_external(
-                f"Residual correlations {err_corr} are ignored in DAG. Use the SEM class to keep them.",
-                UserWarning,
-            )
-        return cls(ebunch=ebunch, latents=latents)
+        _warn_external(
+            f"`{cls.__name__}.from_lavaan` is deprecated since v1.2.0 and will be removed in v2.0. Use "
+            f'`{cls.__name__}.load(filename, filetype="lavaan")` instead, or '
+            f"`LavaanReader(string=string, model_class={cls.__name__}).read()` for a string.",
+            FutureWarning,
+        )
+        return LavaanReader(path=filename, string=string, model_class=cls).read()
 
     @classmethod
     def from_dagitty(cls, string=None, filename=None) -> DAG:
-        """
-        Initializes a `DAG` instance using DAGitty syntax.
+        """Deprecated, use ``load(filename, filetype="dagitty")`` or ``pgmpy.readwrite.DagittyReader`` instead."""
+        from pgmpy.readwrite import DagittyReader
 
-        Creates a `DAG` from the dagitty string. If parameter `beta` is specified in the DAGitty
-        string, the method returns a `LinearGaussianBayesianNetwork` instead of a plain `DAG`.
-
-        Parameters
-        ----------
-        string: str (default: None)
-            A `DAGitty` style multiline set of regression equation representing the model.
-            Refer https://www.dagitty.net/manual-3.x.pdf#page=3.58 and
-            https://github.com/jtextor/dagitty/blob/7a657776dc8f5e5ba4e323edb028e2c2aaf29327/gui/js/dagitty.js#L3417
-
-        filename: str (default: None)
-            The filename of the file containing the model in DAGitty syntax.
-
-        Examples
-        --------
-        >>> from pgmpy.base import DAG
-        >>> dag = DAG.from_dagitty(
-        ...     "dag{'carry matches' [latent] cancer [outcome] smoking -> 'carry matches' [beta=0.2] "
-        ...     "smoking -> cancer [beta=0.5] 'carry matches' -> cancer }"
-        ... )
-
-        Creating a Linear Gaussian Bayesian network from dagitty:
-
-        >>> from pgmpy.base import DAG
-        >>> from pgmpy.models import LinearGaussianBayesianNetwork as LGBN
-
-        # Specifying beta creates a LinearGaussianBayesianNetwork instance
-        >>> dag = DAG.from_dagitty("dag{X -> Y [beta=0.3] Y -> Z [beta=0.1]}")
-        >>> data = dag.simulate(n_samples=int(1e4))
-
-        >>> from pgmpy.base import DAG
-        >>> from pgmpy.models import LinearGaussianBayesianNetwork as LGBN
-        """
-        if filename:
-            with open(filename) as f:
-                dagitty_str = f.readlines()
-        elif string:
-            dagitty_str = string.split("\n")
-        else:
-            raise ValueError("Either `filename` or `string` need to be specified")
-
-        ebunch, roles, coefs, nodes = parse_dagitty(dagitty_str)
-        if len(coefs) == 0:
-            dag = cls(ebunch=ebunch, roles=roles)
-            dag.add_nodes_from(nodes)
-            return dag
-        else:
-            from pgmpy.factors.continuous import LinearGaussianCPD
-            from pgmpy.models import LinearGaussianBayesianNetwork
-
-            lgbn = LinearGaussianBayesianNetwork(ebunch=ebunch, roles=roles)
-            lgbn.add_nodes_from(nodes)
-
-            std = 1
-            intercept = 0
-
-            rng = np.random.default_rng()
-            cpds = []
-            for i, var in enumerate(lgbn.nodes()):
-                parents = lgbn.get_parents(var)
-                if var not in coefs:
-                    coefs[var] = {}
-
-                beta = rng.normal(loc=0, scale=1, size=(len(parents) + 1))
-                beta[0] = intercept
-
-                for i, ev in enumerate(parents):
-                    if ev in coefs[var]:
-                        beta[i + 1] = coefs[var][ev]
-
-                cpd = LinearGaussianCPD(
-                    variable=var,
-                    beta=beta,
-                    std=std,
-                    evidence=parents,
-                )
-
-                cpds.append(cpd)
-            lgbn.add_cpds(*cpds)
-
-            return lgbn
+        _warn_external(
+            f"`{cls.__name__}.from_dagitty` is deprecated since v1.2.0 and will be removed in v2.0. Use "
+            f'`{cls.__name__}.load(filename, filetype="dagitty")` instead, or '
+            f"`DagittyReader(string=string, model_class={cls.__name__}).read()` for a string.",
+            FutureWarning,
+        )
+        return DagittyReader(path=filename, string=string, model_class=cls).read()
 
     def add_edge(self, u: Hashable, v: Hashable, weight: int | float | None = None):
         """
@@ -1620,130 +1522,26 @@ class DAG(_GraphRolesMixin, nx.DiGraph):
         return agraph
 
     def to_lavaan(self) -> str:
-        """
-        Convert the DAG to lavaan syntax representation.
+        """Deprecated, use ``save(filename, filetype="lavaan")`` or ``pgmpy.readwrite.LavaanWriter`` instead."""
+        from pgmpy.readwrite import LavaanWriter
 
-        The lavaan syntax represents structural equations where each line
-        shows a dependent variable regressed on its parents using the ~ operator.
-        Isolated nodes (nodes with no parents) are not included in the output.
-
-        Returns
-        -------
-        str
-            String representation of the DAG in lavaan syntax format.
-            Each line represents a regression equation where the dependent
-            variable is regressed on its parents.
-
-        Examples
-        --------
-        >>> from pgmpy.base import DAG
-        >>> dag = DAG([("X", "Y"), ("Z", "Y")])
-        >>> print(dag.to_lavaan())
-        Y ~ X + Z
-
-        >>> dag2 = DAG([("A", "B"), ("B", "C")])
-        >>> print(dag2.to_lavaan())
-        B ~ A
-        C ~ B
-
-        >>> # Empty DAG returns empty string
-        >>> empty_dag = DAG()
-        >>> empty_dag.to_lavaan()
-        ''
-
-        Notes
-        -----
-        - Node names are converted to string representations using str().
-        - If node names contain spaces or special characters, they will be used as-is.
-        - Users should ensure node names are valid in R/lavaan context if needed.
-
-        References
-        ----------
-        lavaan syntax: http://lavaan.ugent.be/tutorial/syntax1.html
-        """
-        lavaan_statements = []
-
-        # Create regression equations for nodes with parents in the format "Y ~ X + Z"
-        for node in sorted(self.nodes(), key=str):
-            parents = self.get_parents(node)
-            if parents:
-                node_str = str(node)
-                parent_strs = sorted([str(parent) for parent in parents], key=str)
-                parents_str = " + ".join(parent_strs)
-                lavaan_statements.append(f"{node_str} ~ {parents_str}")
-
-        return "\n".join(lavaan_statements)
+        _warn_external(
+            f"`{type(self).__name__}.to_lavaan` is deprecated since v1.2.0 and will be removed in v2.0. Use "
+            '`save(filename, filetype="lavaan")` instead, or `str(LavaanWriter(model))` for a string.',
+            FutureWarning,
+        )
+        return str(LavaanWriter(self))
 
     def to_dagitty(self) -> str:
-        """
-        Convert the DAG to dagitty syntax representation.
+        """Deprecated, use ``save(filename, filetype="dagitty")`` or ``pgmpy.readwrite.DagittyWriter`` instead."""
+        from pgmpy.readwrite import DagittyWriter
 
-        The dagitty syntax represents directed acyclic graphs using
-        the dag { statements } format with -> for directed edges.
-        Isolated nodes (nodes with no edges) are included as standalone nodes.
-
-        Returns
-        -------
-        str
-            String representation of the DAG in dagitty syntax format.
-
-        Examples
-        --------
-        >>> from pgmpy.base import DAG
-        >>> dag = DAG([("X", "Y"), ("Z", "Y")])
-        >>> print(dag.to_dagitty())
-        dag {
-        X -> Y
-        Z -> Y
-        }
-
-        >>> dag2 = DAG([("A", "B"), ("B", "C")])
-        >>> print(dag2.to_dagitty())
-        dag {
-        A -> B
-        B -> C
-        }
-
-        >>> # DAG with isolated node
-        >>> dag3 = DAG()
-        >>> dag3.add_nodes_from(["A", "B"])
-        >>> dag3.add_edge("A", "B")
-        >>> dag3.add_node("C")  # Isolated node
-        >>> print(dag3.to_dagitty())
-        dag {
-        A -> B
-        C
-        }
-
-        Notes
-        -----
-        - Node names are converted to string representations using str().
-        - If node names contain spaces or special characters, they will be used as-is.
-        - Users should ensure node names are valid in R/dagitty context if needed.
-
-        References
-        ----------
-        dagitty syntax: https://cran.r-project.org/web/packages/dagitty/dagitty.pdf
-        """
-        statements = []
-
-        # Create edge statements in "X -> Y" format and add isolated nodes
-        if self.edges():
-            edge_statements = []
-            for parent, child in sorted(self.edges(), key=lambda x: (str(x[0]), str(x[1]))):
-                parent_str = str(parent)
-                child_str = str(child)
-                edge_statements.append(f"{parent_str} -> {child_str}")
-            statements.extend(edge_statements)
-
-        for node in sorted(nx.isolates(self), key=str):
-            statements.append(str(node))
-
-        content = "\n".join(statements)
-        if content:
-            return f"dag {{\n{content}\n}}"
-        else:
-            return "dag {\n}"
+        _warn_external(
+            f"`{type(self).__name__}.to_dagitty` is deprecated since v1.2.0 and will be removed in v2.0. Use "
+            '`save(filename, filetype="dagitty")` instead, or `str(DagittyWriter(model))` for a string.',
+            FutureWarning,
+        )
+        return str(DagittyWriter(self))
 
     def _variable_name_contains_non_string(self):
         """

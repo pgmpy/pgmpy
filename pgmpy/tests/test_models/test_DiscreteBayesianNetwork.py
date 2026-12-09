@@ -18,6 +18,7 @@ from pgmpy.independencies import Independencies
 from pgmpy.inference import ApproxInference, BeliefPropagation
 from pgmpy.models import DiscreteBayesianNetwork, DiscreteMarkovNetwork
 from pgmpy.parameter_estimator import DiscreteBayesianEstimator, DiscreteEM, DiscreteMLE
+from pgmpy.readwrite import DagittyReader, LavaanReader
 from pgmpy.sampling import BayesianModelSampling
 
 
@@ -130,14 +131,18 @@ class TestBaseModelCreation:
 class TestBayesianNetworkParser:
     def test_from_lavaan(self):
         model_str = "i =~ x1 + x2 + x3"
-        model_from_str = DiscreteBayesianNetwork.from_lavaan(string=model_str)
+        model_from_str = LavaanReader(string=model_str, model_class=DiscreteBayesianNetwork).read()
         expected_edges = {("i", "x1"), ("i", "x2"), ("i", "x3")}
         expected_latents = {"i"}
         assert set(model_from_str.edges()) == expected_edges
         assert set(model_from_str.latents) == expected_latents
 
     def test_from_daggitty(self):
-        dag = DiscreteBayesianNetwork.from_dagitty('dag{ bb="0,0,1,1" X [l, pos="-1.228,-1.145"] X-> {Y Z}  Z->A}')
+        dag = DagittyReader(
+            string='dag{ bb="0,0,1,1" X [l, pos="-1.228,-1.145"] X-> {Y Z}  Z->A}',
+            model_class=DiscreteBayesianNetwork,
+        ).read()
+        assert type(dag) is DiscreteBayesianNetwork
         assert set(dag.edges()) == {("X", "Z"), ("X", "Y"), ("Z", "A")}
         assert set(dag.latents) == {"X"}
 

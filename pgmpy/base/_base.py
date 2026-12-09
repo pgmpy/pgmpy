@@ -7,11 +7,12 @@ import networkx as nx
 import pandas as pd
 
 from pgmpy.base._algorithms import _GraphAlgorithms
+from pgmpy.base._file_io import _FileIOMixin
 from pgmpy.base._mixin_roles import _GraphRolesMixin
 from pgmpy.base._plotting import _GraphPlotting
 
 
-class _CoreGraph(nx.MultiGraph, _GraphAlgorithms, _GraphRolesMixin, _GraphPlotting):
+class _CoreGraph(nx.MultiGraph, _GraphAlgorithms, _GraphRolesMixin, _GraphPlotting, _FileIOMixin):
     """
     Base class for all graph types in pgmpy.
 

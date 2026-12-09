@@ -47,6 +47,7 @@ class XDSLReader(BaseReader):
 
     format_name = "xdsl"
     file_extensions = ["xdsl"]
+    structure_only = False
 
     def __init__(self, path=None, string=None, state_name_type=str):
         super().__init__(path=path, string=string)

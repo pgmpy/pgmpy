@@ -1,11 +1,10 @@
-import os
-
 import networkx as nx
 import numpy as np
 import numpy.testing as npt
 import pytest
 
 from pgmpy.models import SEM, SEMGraph
+from pgmpy.readwrite import LavaanReader
 
 
 class TestSEM:
@@ -331,7 +330,7 @@ class TestSEM:
         for node in self.demo.err_graph.nodes():
             assert self.demo.err_graph.nodes[node] == {"weight": np.nan}
 
-    def test_from_lavaan(self):
+    def test_from_lavaan(self, tmp_path):
         model_str = """# %load model.lav
                        # measurement model
                          ind60 =~ x1 + x2 + x3
@@ -347,12 +346,10 @@ class TestSEM:
                          y4 ~~ y8
                          y6 ~~ y8
                        """
-        model_from_str = SEM.from_lavaan(string=model_str)
+        model_from_str = LavaanReader(string=model_str, model_class=SEM).read()
 
-        with open("test_model.lav", "w") as f:
-            f.write(model_str)
-        model_from_file = SEM.from_lavaan(filename="test_model.lav")
-        os.remove("test_model.lav")
+        (tmp_path / "model.lav").write_text(model_str)
+        model_from_file = SEM.load(tmp_path / "model.lav")
 
         expected_edges = {
             ("ind60", "x1"),
@@ -394,6 +391,15 @@ class TestSEM:
         assert not set(model_from_file.err_graph.edges()) - expected_err_edges
         assert set(model_from_str.latents) == expected_latents
         assert set(model_from_file.latents) == expected_latents
+
+        with pytest.warns(FutureWarning, match=r"`SEM.from_lavaan` is deprecated .* `SEM.load"):
+            deprecated = SEM.from_lavaan(string=model_str)
+        assert set(deprecated.graph.edges()) == expected_edges
+        with pytest.warns(FutureWarning, match=r'`SEM\(syntax="lavaan"\)` is deprecated .* `SEM.load'):
+            deprecated = SEM(syntax="lavaan", lavaan_str=model_str.split("\n"))
+        assert set(deprecated.graph.edges()) == expected_edges
+        assert not set(deprecated.err_graph.edges()) - expected_err_edges
+        assert set(deprecated.latents) == expected_latents
 
     def test_from_lisrel(self):
         pass  # TODO: Add this test when done writing the tests for SEMAlg

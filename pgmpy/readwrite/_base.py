@@ -10,8 +10,10 @@ class BaseReader:
     """
     Base class for all model file readers.
 
-    Subclasses define the class attributes ``format_name`` and ``file_extensions``, load ``path`` or ``string`` in their
-    constructor, and implement ``read``. Format-specific options are constructor arguments.
+    Subclasses define the class attributes ``format_name``, ``file_extensions`` and ``structure_only``, load ``path`` or
+    ``string`` in their constructor, and implement ``read``. Format-specific options are constructor arguments.
+    ``structure_only`` is True for formats that store only the graph structure. Their readers take a ``model_class``
+    argument, which ``load`` sets to the calling class.
 
     Parameters
     ----------
@@ -26,6 +28,12 @@ class BaseReader:
 
     format_name: str
     file_extensions: list[str]
+    structure_only: bool
+
+    def __init_subclass__(cls, **kwargs: Any):
+        super().__init_subclass__(**kwargs)
+        if not hasattr(cls, "structure_only"):
+            raise TypeError(f"{cls.__name__} must set the class attribute `structure_only`.")
 
     def __init__(self, path: str | os.PathLike | None = None, string: str | None = None):
         if (path is None) == (string is None):

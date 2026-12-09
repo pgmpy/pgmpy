@@ -7,11 +7,11 @@ from typing import Any
 
 class _FileIOMixin:
     """
-    Adds ``save`` and ``load`` methods that dispatch to the readers and writers registered in
+    Adds ``save`` and ``load`` methods to graphs and models that dispatch to the readers and writers registered in
     ``pgmpy.readwrite.FORMATS``.
 
-    A format is available to a model class if the format's writer lists the class (or one of its bases) in
-    ``supported_models``. The first available format in ``FORMATS`` is the model's default format, which is used when
+    A format is available to a class if the format's writer lists the class (or one of its bases) in
+    ``supported_models``. The first available format in ``FORMATS`` is the class's default format, which is used when
     the format can't be inferred from the file extension.
     """
 
@@ -20,6 +20,8 @@ class _FileIOMixin:
         from pgmpy.readwrite import FORMATS
 
         supported = [name for name, (_, writer) in FORMATS.items() if issubclass(cls, writer.supported_models)]
+        if not supported:
+            raise ValueError(f"No file format in `pgmpy.readwrite.FORMATS` supports {cls.__name__}.")
 
         if filetype is None:
             filetype = supported[0]
@@ -39,7 +41,7 @@ class _FileIOMixin:
 
     def save(self, filename: str | os.PathLike, filetype: str | None = None, **kwargs: Any) -> None:
         """
-        Writes the model to a file.
+        Writes the graph or model to a file.
 
         Parameters
         ----------
@@ -47,9 +49,9 @@ class _FileIOMixin:
             The path along with the filename where to write the file.
 
         filetype: str (default: None)
-            The format in which to write the model. If None, the format is inferred from the file extension, falling
-            back to the model's default format (bif for DiscreteBayesianNetwork, json for
-            LinearGaussianBayesianNetwork). See ``pgmpy.readwrite.FORMATS`` for the available formats.
+            The format in which to write the graph or model. If None, the format is inferred from the file extension,
+            falling back to the class's default format (dagitty for DAG, bif for DiscreteBayesianNetwork, json for
+            LinearGaussianBayesianNetwork, lavaan for SEM). See ``pgmpy.readwrite.FORMATS`` for the available formats.
 
         kwargs: kwargs
             Additional arguments for the writer class of the format. Please refer to the writer class for details.
@@ -60,6 +62,8 @@ class _FileIOMixin:
         >>> alarm = load_model("bnlearn/alarm")
         >>> alarm.save("alarm.bif")
         >>> alarm.save("alarm.xml", filetype="xmlbif")
+        >>> from pgmpy.base import DAG
+        >>> DAG([("X", "Y"), ("Z", "Y")], latents={"Z"}).save("graph.txt")
         """
         _, writer = self._get_reader_writer(filename, filetype)
         writer(self, **kwargs).write(filename)
@@ -67,7 +71,7 @@ class _FileIOMixin:
     @classmethod
     def load(cls, filename: str | os.PathLike | io.IOBase, filetype: str | None = None, **kwargs: Any) -> Any:
         """
-        Reads the model from a file.
+        Reads the graph or model from a file.
 
         Parameters
         ----------
@@ -76,11 +80,17 @@ class _FileIOMixin:
 
         filetype: str (default: None)
             The format of the file. If None, the format is inferred from the file extension, falling back to the
-            model's default format (bif for DiscreteBayesianNetwork, json for LinearGaussianBayesianNetwork). See
-            ``pgmpy.readwrite.FORMATS`` for the available formats.
+            class's default format (dagitty for DAG, bif for DiscreteBayesianNetwork, json for
+            LinearGaussianBayesianNetwork, lavaan for SEM). See ``pgmpy.readwrite.FORMATS`` for the available formats.
 
         kwargs: kwargs
             Additional arguments for the reader class of the format. Please refer to the reader class for details.
+
+        Returns
+        -------
+        instance of the calling class
+            The graph or model in the file. Formats that store only the graph structure, such as dagitty, give a
+            graph or model without parameters, e.g. a ``DiscreteBayesianNetwork`` without CPDs.
 
         Examples
         --------
@@ -89,8 +99,14 @@ class _FileIOMixin:
         >>> alarm = load_model("bnlearn/alarm")
         >>> alarm.save("alarm.bif")
         >>> alarm_model = DiscreteBayesianNetwork.load("alarm.bif", state_name_type=str)
+        >>> from pgmpy.base import DAG
+        >>> DAG([("X", "Y"), ("Z", "Y")], latents={"Z"}).save("graph.txt")
+        >>> DAG.load("graph.txt").latents
+        {'Z'}
         """
         reader, _ = cls._get_reader_writer(filename, filetype)
+        if reader.structure_only:
+            kwargs["model_class"] = cls
 
         if isinstance(filename, (str, os.PathLike)):
             model = reader(path=filename, **kwargs).read()

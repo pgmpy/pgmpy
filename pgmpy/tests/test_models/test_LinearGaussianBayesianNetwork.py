@@ -10,6 +10,7 @@ from pgmpy.example_models import load_model
 from pgmpy.factors.continuous import LinearGaussianCPD
 from pgmpy.factors.discrete import TabularCPD
 from pgmpy.models import LinearGaussianBayesianNetwork
+from pgmpy.readwrite import DagittyReader, LavaanReader
 
 
 class TestLGBNMethods:
@@ -518,18 +519,17 @@ class TestLGBNCreation:
 class TestDAGParser:
     def test_from_lavaan(self):
         model_str = "d ~ i"
-        model_from_str = LinearGaussianBayesianNetwork.from_lavaan(string=model_str)
+        model_from_str = LavaanReader(string=model_str, model_class=LinearGaussianBayesianNetwork).read()
         expected_edges = {("i", "d")}
         assert set(model_from_str.edges()) == expected_edges
 
     def test_from_dagitty(self):
         model_str = """dag{ smoking -> "carry matches" }"""
-        model_from_str = LinearGaussianBayesianNetwork.from_dagitty(string=model_str)
+        model_from_str = DagittyReader(string=model_str, model_class=LinearGaussianBayesianNetwork).read()
         expected_edges = {("smoking", "carry matches")}
         assert set(model_from_str.edges()) == expected_edges
 
     def test_from_dagitty_DAG_ctor(self):
-        from pgmpy.base import DAG
 
         # Adapted from https://www.dagitty.net/manual-3.x.pdf#page=4 section 3.1 with beta modified
         model_str = """dag{
@@ -539,7 +539,7 @@ class TestDAGParser:
         smoking -> cancer [beta=0.5]
         "carry matches" -> cancer
         }"""
-        model_from_str = DAG.from_dagitty(model_str)
+        model_from_str = DagittyReader(string=model_str).read()
         assert isinstance(model_from_str, LinearGaussianBayesianNetwork)
         assert sorted(model_from_str.nodes()) == ["cancer", "carry matches", "smoking"]
         expected_edges = {

@@ -5,8 +5,10 @@ import itertools
 
 import networkx as nx
 
+from pgmpy.base._file_io import _FileIOMixin
 
-class UndirectedGraph(nx.Graph):
+
+class UndirectedGraph(_FileIOMixin, nx.Graph):
     """Base class for all the Undirected Graphical models.
 
     Each node in the graph can represent either a random variable, `Factor`,

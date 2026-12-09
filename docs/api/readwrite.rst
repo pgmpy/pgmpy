@@ -33,6 +33,19 @@ Linear Gaussian Bayesian Network Formats
    ~pgmpy.readwrite.LGBNJSONReader
    ~pgmpy.readwrite.LGBNJSONWriter
 
+Graph Formats
+-------------
+
+.. autosummary::
+   :toctree: generated/readwrite
+   :template: autosummary/class.rst
+   :nosignatures:
+
+   ~pgmpy.readwrite.DagittyReader
+   ~pgmpy.readwrite.DagittyWriter
+   ~pgmpy.readwrite.LavaanReader
+   ~pgmpy.readwrite.LavaanWriter
+
 Other Supported Formats
 -----------------------
 
