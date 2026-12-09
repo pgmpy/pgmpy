@@ -13,9 +13,8 @@ class DagittyReader(BaseReader):
     """
     Reads a DAG in dagitty syntax.
 
-    Returns an instance of ``model_class``, or a ``LinearGaussianBayesianNetwork`` if the edges have ``beta``
-    coefficients. For the syntax, see https://www.dagitty.net/manual-3.x.pdf#page=3 and
-    https://github.com/jtextor/dagitty/blob/7a657776dc8f5e5ba4e323edb028e2c2aaf29327/gui/js/dagitty.js#L3417
+    Returns a ``DAG``, or a ``LinearGaussianBayesianNetwork`` if the edges have ``beta`` coefficients. For the syntax,
+    see https://www.dagitty.net/manual-3.x.pdf#page=3 and https://github.com/jtextor/dagitty/blob/7a657776dc8f5e5ba4e323edb028e2c2aaf29327/gui/js/dagitty.js#L3417
 
     Parameters
     ----------
@@ -25,13 +24,9 @@ class DagittyReader(BaseReader):
     string : str
         The DAG in dagitty syntax.
 
-    model_class : type (default: pgmpy.base.DAG)
-        The class of the returned graph if the edges have no ``beta`` coefficients. It must be ``DAG`` or a subclass.
-
     Examples
     --------
-    ``DagittyReader`` is used by the ``load`` method of ``DAG`` and its subclasses, which also accepts a file-like
-    object.
+    ``DagittyReader`` is used by the ``load`` method of ``DAG``, which also accepts a file-like object.
 
     >>> import io
     >>> from pgmpy.base import DAG
@@ -43,27 +38,19 @@ class DagittyReader(BaseReader):
     >>> lgbn = DAG.load(io.StringIO("dag { X -> Y [beta=0.3] Y -> Z [beta=0.1] }"))
     >>> type(lgbn).__name__
     'LinearGaussianBayesianNetwork'
-
-    A subclass of ``DAG`` names the format, since its default format is a different one:
-
-    >>> from pgmpy.models import DiscreteBayesianNetwork
-    >>> model = DiscreteBayesianNetwork.load(io.StringIO("dag { X -> Y }"), filetype="dagitty")
-    >>> type(model).__name__
-    'DiscreteBayesianNetwork'
     """
 
     format_name = "dagitty"
     file_extensions = []
-    structure_only = True
+    accepts_model_class = False
 
-    def __init__(self, path=None, string=None, model_class: type[DAG] = DAG):
+    def __init__(self, path=None, string=None):
         super().__init__(path=path, string=string)
         if path is not None:
             with open(path) as f:
                 self.lines = f.readlines()
         else:
             self.lines = string.split("\n")
-        self.model_class = model_class
 
     def read(self) -> DAG:
         """
@@ -237,7 +224,7 @@ class DagittyReader(BaseReader):
 
         # Step 4: Build the graph, or a LinearGaussianBayesianNetwork if the edges have beta coefficients.
         if len(betas) == 0:
-            dag = self.model_class(ebunch=ebunch, roles=roles)
+            dag = DAG(ebunch=ebunch, roles=roles)
             dag.add_nodes_from(nodes)
             return dag
         else:

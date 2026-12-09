@@ -222,29 +222,44 @@ class DAG(_FileIOMixin, _GraphRolesMixin, nx.DiGraph):
         string: str | None = None,
         filename: str | PathLike | None = None,
     ) -> DAG:
-        """Deprecated, use ``load(filename, filetype="lavaan")`` or ``pgmpy.readwrite.LavaanReader`` instead."""
+        """Deprecated, use ``DAG.load(filename, filetype="lavaan")`` instead."""
         from pgmpy.readwrite import LavaanReader
 
-        _warn_external(
+        message = (
             f"`{cls.__name__}.from_lavaan` is deprecated since v1.2.0 and will be removed in v2.0. Use "
-            f'`{cls.__name__}.load(filename, filetype="lavaan")` instead, or '
-            f"`LavaanReader(string=string, model_class={cls.__name__}).read()` for a string.",
-            FutureWarning,
+            '`DAG.load(filename, filetype="lavaan")` instead, or `DAG.load(io.StringIO(string), filetype="lavaan")` '
+            "for a string."
         )
-        return LavaanReader(path=filename, string=string, model_class=cls).read()
+        if cls is not DAG:
+            message += f" Then create the {cls.__name__} with `{cls.__name__}(dag.edges(), roles=dag.get_role_dict())`."
+        _warn_external(message, FutureWarning)
+        dag = LavaanReader(path=filename, string=string).read()
+        if isinstance(dag, cls):
+            return dag
+        model = cls(ebunch=dag.edges(), roles=dag.get_role_dict())
+        model.add_nodes_from(dag.nodes())
+        return model
 
     @classmethod
     def from_dagitty(cls, string=None, filename=None) -> DAG:
-        """Deprecated, use ``load(filename, filetype="dagitty")`` or ``pgmpy.readwrite.DagittyReader`` instead."""
+        """Deprecated, use ``DAG.load(filename, filetype="dagitty")`` instead."""
+        from pgmpy.models import LinearGaussianBayesianNetwork
         from pgmpy.readwrite import DagittyReader
 
-        _warn_external(
+        message = (
             f"`{cls.__name__}.from_dagitty` is deprecated since v1.2.0 and will be removed in v2.0. Use "
-            f'`{cls.__name__}.load(filename, filetype="dagitty")` instead, or '
-            f"`DagittyReader(string=string, model_class={cls.__name__}).read()` for a string.",
-            FutureWarning,
+            '`DAG.load(filename, filetype="dagitty")` instead, or `DAG.load(io.StringIO(string), filetype="dagitty")` '
+            "for a string."
         )
-        return DagittyReader(path=filename, string=string, model_class=cls).read()
+        if cls is not DAG:
+            message += f" Then create the {cls.__name__} with `{cls.__name__}(dag.edges(), roles=dag.get_role_dict())`."
+        _warn_external(message, FutureWarning)
+        dag = DagittyReader(path=filename, string=string).read()
+        if isinstance(dag, cls) or isinstance(dag, LinearGaussianBayesianNetwork):
+            return dag
+        model = cls(ebunch=dag.edges(), roles=dag.get_role_dict())
+        model.add_nodes_from(dag.nodes())
+        return model
 
     def add_edge(self, u: Hashable, v: Hashable, weight: int | float | None = None):
         """

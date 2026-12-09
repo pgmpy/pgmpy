@@ -2,7 +2,7 @@ import pytest
 
 from pgmpy.base import DAG, PDAG, UndirectedGraph
 from pgmpy.example_models import load_model
-from pgmpy.models import SEM, DiscreteBayesianNetwork, DiscreteMarkovNetwork
+from pgmpy.models import SEM, DiscreteBayesianNetwork, DiscreteMarkovNetwork, LinearGaussianBayesianNetwork
 from pgmpy.readwrite import FORMATS
 from pgmpy.readwrite._base import BaseReader
 
@@ -53,14 +53,12 @@ def test_graph_save_load(models, tmp_path):
     asia = models["discrete"]
     asia.save(tmp_path / "asia.txt", filetype="dagitty")
     assert set(DAG.load(tmp_path / "asia.txt").edges()) == set(asia.edges())
-    loaded = DiscreteBayesianNetwork.load(tmp_path / "asia.txt", filetype="dagitty")
-    assert type(loaded) is DiscreteBayesianNetwork
-    assert set(loaded.edges()) == set(asia.edges())
-    assert loaded.cpds == []
+    with pytest.raises(TypeError, match="Expected the file to contain a DiscreteBayesianNetwork. Got a DAG."):
+        DiscreteBayesianNetwork.load(tmp_path / "asia.txt", filetype="dagitty")
     (tmp_path / "lgbn.txt").write_text("dag { X -> Y [beta=0.4] }")
-    with pytest.raises(TypeError, match="contain a DiscreteBayesianNetwork. Got a LinearGaussianBayesianNetwork."):
-        DiscreteBayesianNetwork.load(tmp_path / "lgbn.txt", filetype="dagitty")
-    with pytest.raises(TypeError, match="structure_only"):
+    lgbn = LinearGaussianBayesianNetwork.load(tmp_path / "lgbn.txt", filetype="dagitty")
+    assert lgbn.get_cpds("Y").beta[1] == 0.4
+    with pytest.raises(TypeError, match="accepts_model_class"):
         type("Reader", (BaseReader,), {})
 
     sem_str = "dem60 =~ y1 + y2\nind60 =~ x1 + x2\ndem60 ~ ind60\ny1 ~~ y2"
@@ -77,6 +75,8 @@ def test_graph_save_load(models, tmp_path):
     loaded = DAG.load(tmp_path / "dag.txt", filetype="lavaan")
     assert set(loaded.edges()) == set(latent_dag.edges())
     assert loaded.latents == {"g", "f_1"}
+    with pytest.raises(TypeError, match="Expected the file to contain a DiscreteBayesianNetwork. Got a DAG."):
+        DiscreteBayesianNetwork.load(tmp_path / "dag.txt", filetype="lavaan")
 
     markov = asia.to_markov_model()
     markov.save(tmp_path / "asia.uai")

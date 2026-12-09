@@ -89,8 +89,9 @@ class _FileIOMixin:
         Returns
         -------
         instance of the calling class
-            The graph or model in the file. Formats that store only the graph structure, such as dagitty, give a
-            graph or model without parameters, e.g. a ``DiscreteBayesianNetwork`` without CPDs.
+            The graph or model in the file. Raises ``TypeError`` if the file holds a different class. Dagitty files
+            hold a ``DAG``, or a ``LinearGaussianBayesianNetwork`` if the edges have ``beta`` coefficients, and
+            lavaan files a ``DAG`` or a ``SEM``.
 
         Examples
         --------
@@ -105,7 +106,7 @@ class _FileIOMixin:
         {'Z'}
         """
         reader, _ = cls._get_reader_writer(filename, filetype)
-        if reader.structure_only:
+        if reader.accepts_model_class:
             kwargs["model_class"] = cls
 
         if isinstance(filename, (str, os.PathLike)):

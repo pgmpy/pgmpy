@@ -859,7 +859,7 @@ class SEM(_FileIOMixin, SEMGraph):
 
             _warn_external(
                 '`SEM(syntax="lavaan")` is deprecated since v1.2.0 and will be removed in v2.0. Use '
-                "`SEM.load(filename)` instead, or `LavaanReader(string=string, model_class=SEM).read()` for a string.",
+                "`SEM.load(filename)` instead, or `SEM.load(io.StringIO(string))` for a string.",
                 FutureWarning,
             )
             model = LavaanReader(string="\n".join(kwargs["lavaan_str"]), model_class=SEM).read()
@@ -904,8 +904,7 @@ class SEM(_FileIOMixin, SEMGraph):
 
         _warn_external(
             f"`{cls.__name__}.from_lavaan` is deprecated since v1.2.0 and will be removed in v2.0. Use "
-            f"`{cls.__name__}.load(filename)` instead, or "
-            f"`LavaanReader(string=string, model_class={cls.__name__}).read()` for a string.",
+            f"`{cls.__name__}.load(filename)` instead, or `{cls.__name__}.load(io.StringIO(string))` for a string.",
             FutureWarning,
         )
         return LavaanReader(path=filename, string=string, model_class=cls).read()

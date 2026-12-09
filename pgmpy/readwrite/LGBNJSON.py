@@ -34,7 +34,7 @@ class LGBNJSONReader(BaseReader):
 
     format_name = "json"
     file_extensions = ["json"]
-    structure_only = False
+    accepts_model_class = False
 
     def __init__(self, path=None, string=None):
         super().__init__(path=path, string=string)

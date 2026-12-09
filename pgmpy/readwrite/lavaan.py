@@ -9,8 +9,8 @@ class LavaanReader(BaseReader):
     Reads a DAG or a SEM in lavaan syntax.
 
     Reads the regressions (``~``), latent variables (``=~``) and residual correlations (``~~``), and skips intercepts
-    and comments. A DAG can't hold residual correlations, so they are dropped with a warning unless ``model_class`` is
-    ``SEM``. For the syntax, see http://lavaan.ugent.be/tutorial/syntax1.html
+    and comments. Returns a ``SEM`` if ``model_class`` is ``SEM`` or a subclass of it, and otherwise a ``DAG``, which
+    drops the residual correlations with a warning. For the syntax, see http://lavaan.ugent.be/tutorial/syntax1.html
 
     Parameters
     ----------
@@ -21,7 +21,8 @@ class LavaanReader(BaseReader):
         The model in lavaan syntax.
 
     model_class : type (default: pgmpy.base.DAG)
-        The class of the returned model: ``DAG``, a subclass of it, or ``SEM``.
+        ``SEM`` or a subclass of it gives a ``SEM``, and any other class a ``DAG``. ``load`` sets it to the calling
+        class.
 
     Examples
     --------
@@ -35,9 +36,9 @@ class LavaanReader(BaseReader):
 
     format_name = "lavaan"
     file_extensions = []
-    structure_only = True
+    accepts_model_class = True
 
-    def __init__(self, path=None, string=None, model_class: type[DAG] | type[SEM] = DAG):
+    def __init__(self, path=None, string=None, model_class: type = DAG):
         super().__init__(path=path, string=string)
         if path is not None:
             with open(path) as f:
@@ -103,11 +104,10 @@ class LavaanReader(BaseReader):
             return self.model_class.from_graph(ebunch=ebunch, latents=latents, err_corr=err_corr)
         if err_corr:
             _warn_external(
-                f"Residual correlations {err_corr} are ignored in {self.model_class.__name__}. Use the SEM class to "
-                "keep them.",
+                f"Residual correlations {err_corr} are ignored in DAG. Use the SEM class to keep them.",
                 UserWarning,
             )
-        return self.model_class(ebunch=ebunch, latents=latents)
+        return DAG(ebunch=ebunch, latents=latents)
 
 
 class LavaanWriter(BaseWriter):

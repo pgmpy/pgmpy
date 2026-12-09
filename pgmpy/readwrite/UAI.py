@@ -46,7 +46,7 @@ class UAIReader(BaseReader):
 
     format_name = "uai"
     file_extensions = ["uai"]
-    structure_only = False
+    accepts_model_class = False
 
     def __init__(self, path=None, string=None):
         super().__init__(path=path, string=string)

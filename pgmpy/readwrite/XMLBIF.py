@@ -55,7 +55,7 @@ class XMLBIFReader(BaseReader):
 
     format_name = "xmlbif"
     file_extensions = ["xmlbif"]
-    structure_only = False
+    accepts_model_class = False
 
     def __init__(self, path=None, string=None, state_name_type=str):
         super().__init__(path=path, string=string)
