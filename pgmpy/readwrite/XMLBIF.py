@@ -55,7 +55,6 @@ class XMLBIFReader(BaseReader):
 
     format_name = "xmlbif"
     file_extensions = ["xmlbif"]
-    accepts_model_class = False
 
     def __init__(self, path=None, string=None, state_name_type=str):
         super().__init__(path=path, string=string)
@@ -313,6 +312,7 @@ class XMLBIFWriter(BaseWriter):
     format_name = "xmlbif"
     file_extensions = ["xmlbif"]
     supported_models = (DiscreteBayesianNetwork,)
+    stores_parameters = True
 
     def __init__(self, model, encoding="utf-8", prettyprint=True):
         super().__init__(model)

@@ -47,7 +47,6 @@ class XDSLReader(BaseReader):
 
     format_name = "xdsl"
     file_extensions = ["xdsl"]
-    accepts_model_class = False
 
     def __init__(self, path=None, string=None, state_name_type=str):
         super().__init__(path=path, string=string)
@@ -258,6 +257,7 @@ class XDSLWriter(BaseWriter):
     format_name = "xdsl"
     file_extensions = ["xdsl"]
     supported_models = (DiscreteBayesianNetwork,)
+    stores_parameters = True
 
     def __init__(
         self,

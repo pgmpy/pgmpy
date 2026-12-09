@@ -5,6 +5,7 @@ import networkx as nx
 import numpy as np
 import pandas as pd
 import pytest
+from pyparsing import ParseException
 from skbase.utils.dependencies import _check_soft_dependencies
 
 import pgmpy.tests.help_functions as hf
@@ -695,7 +696,7 @@ class TestDAGParser:
         assert set(model_from_file.latents) == expected_latents
 
         with pytest.warns(FutureWarning, match=r"`DAG.from_lavaan` is deprecated .* `DAG.load"):
-            deprecated = DAG.from_lavaan(string=model_str)
+            deprecated = DAG.from_lavaan(string="a ~ b", filename=tmp_path / "model.lav")
         assert set(deprecated.edges()) == expected_edges
         with pytest.warns(FutureWarning, match=r"`DiscreteBayesianNetwork.from_lavaan` is deprecated"):
             deprecated = DiscreteBayesianNetwork.from_lavaan(filename=tmp_path / "model.lav")
@@ -709,12 +710,14 @@ class TestDAGParser:
                        # measurement model
                          ind60 =~ x1 + x2 + x3
                        # regressions
-                         dem60 ~ ind60
+                         dem60 ~ 1 + ind60  # with an intercept
                        # residual correlations
                          y1 ~~ y5
+                         y1 ~~ y1
                        """
 
-        model_from_str = LavaanReader(string=model_str).read()
+        with pytest.warns(UserWarning, match=r"Residual correlations \[\('y1', 'y5'\)\] are ignored"):
+            model_from_str = LavaanReader(string=model_str).read()
         expected_edges = {
             ("ind60", "x1"),
             ("ind60", "x2"),
@@ -725,6 +728,9 @@ class TestDAGParser:
         expected_latents = {"ind60"}
         assert set(model_from_str.edges()) == expected_edges
         assert set(model_from_str.latents) == expected_latents
+        assert set(model_from_str.nodes()) == {"ind60", "x1", "x2", "x3", "dem60", "y1", "y5"}
+        with pytest.raises(ParseException):
+            LavaanReader(string="y ~ 0.5*x").read()
 
     def test_from_dagitty(self, tmp_path):
         model_str = """
@@ -752,7 +758,7 @@ class TestDAGParser:
         assert set(model_from_file.latents) == expected_latents
 
         with pytest.warns(FutureWarning, match=r"`DAG.from_dagitty` is deprecated .* `DAG.load"):
-            deprecated = DAG.from_dagitty(string=model_str)
+            deprecated = DAG.from_dagitty(string="dag { a -> b }", filename=tmp_path / "model.txt")
         assert set(deprecated.edges()) == expected_edges
         with pytest.warns(FutureWarning, match=r"`DiscreteBayesianNetwork.from_dagitty` is deprecated"):
             deprecated = DiscreteBayesianNetwork.from_dagitty(filename=tmp_path / "model.txt")
@@ -790,12 +796,53 @@ class TestDAGParser:
             | {("b", "c"), ("b", "d"), ("c", "e"), ("d", "e")}
             | {(u, "f") for u in "bcde"},
             "dag { {b c d} }": set(),
+            "dag { X -> {A->B} }": {("A", "B"), ("X", "A"), ("X", "B")},
+            "dag { X\n -> {Y\n Z} }": {("X", "Y"), ("X", "Z")},
+            'dag { X -> "-" }': {("X", "-")},
+            'dag { "A," -> A }': {("A,", "A")},
+            'dag { "a\\"b" -> c }': {('a"b', "c")},
+            "dag { x -> {beta y} }": {("x", "beta"), ("x", "y")},
+            "dag { x -> {} }": set(),
         }
         for string, expected_edges in cases.items():
             dag = DagittyReader(string=string).read()
+            assert type(dag) is DAG
             assert set(dag.edges()) == expected_edges
         assert set(DagittyReader(string="dag { {b c d} }").read().nodes()) == {"b", "c", "d"}
         assert set(DagittyReader(string="dag example { a -> b }").read().nodes()) == {"a", "b"}
+        assert set(DagittyReader(string="dag { x -> {} }").read().nodes()) == {"x"}
+        assert DagittyReader(string="dag { X -> {Y [latent] Z} }").read().latents == {"Y"}
+        assert DagittyReader(string="dag { X [latent] A [Latent] B [l] C [latents] }").read().latents == {"X", "B"}
+        assert set(DagittyReader(string="dag { a -> {b, c} }").read().edges()) == {("a", "b"), ("a", "c")}
+
+        latent_cases = {
+            "dag { x -> {a <-> b} }": {("x", "a"), ("x", "b"), ("u_a_b", "a"), ("u_a_b", "b")},
+            "dag { {a <-> b} -> c }": {("a", "c"), ("b", "c"), ("u_a_b", "a"), ("u_a_b", "b")},
+            "dag { a_b <-> c; a <-> b_c }": {
+                ("u_a_b_c", "a_b"),
+                ("u_a_b_c", "c"),
+                ("u_a_b_c_2", "a"),
+                ("u_a_b_c_2", "b_c"),
+            },
+        }
+        for string, expected_edges in latent_cases.items():
+            assert set(DagittyReader(string=string).read().edges()) == expected_edges
+
+        lgbn = DagittyReader(
+            string='dag { Y <- X [beta=2] a -> b -> c [beta=3] X -> {Z W} [beta=".5"] "A] B -> C" -> Y [beta=1] }'
+        ).read()
+        coefficients = {}
+        for cpd in lgbn.cpds:
+            for parent, coefficient in zip(cpd.evidence, cpd.beta[1:]):
+                coefficients[(parent, cpd.variable)] = coefficient
+        assert coefficients == {
+            ("X", "Y"): 2,
+            ("A] B -> C", "Y"): 1,
+            ("a", "b"): 3,
+            ("b", "c"): 3,
+            ("X", "Z"): 0.5,
+            ("X", "W"): 0.5,
+        }
 
         for string, token in (("dag { a -- b }", "--"), ("dag { a >> b }", ">>")):
             with pytest.raises(ValueError, match=f"'{token}'"):
@@ -940,6 +987,10 @@ class TestDAGConversion:
         result = str(LavaanWriter(dag))
         expected = "Y ~ X + Z"
         assert result == expected
+        assert str(LavaanWriter(DAG([(".x1", "x_"), ("x.y_z", "x_")]))) == "x_ ~ .x1 + x.y_z"
+        for name in ("1x", "_x", ".1", "x y"):
+            with pytest.raises(ValueError, match="lavaan can't read the node names"):
+                str(LavaanWriter(DAG([(name, "Y")])))
 
     def test_to_lavaan_chain_dag(self):
         """Test conversion of chain DAG to lavaan syntax"""
@@ -1089,9 +1140,8 @@ class TestDAGConversion:
         """Test conversion with numeric node names"""
         dag = DAG([(1, 2), (3, 2)])
 
-        lavaan_result = str(LavaanWriter(dag))
-        expected_lavaan = "2 ~ 1 + 3"
-        assert lavaan_result == expected_lavaan
+        with pytest.raises(ValueError, match=r"lavaan can't read the node names \['1', '2', '3'\]"):
+            str(LavaanWriter(dag))
 
         dagitty_result = str(DagittyWriter(dag))
         expected_dagitty = "dag {\n1 -> 2\n3 -> 2\n}"
@@ -1101,9 +1151,8 @@ class TestDAGConversion:
         """Test conversion with mixed node name types"""
         dag = DAG([("A", 1), (2, "B"), (1, 2)])
 
-        lavaan_result = str(LavaanWriter(dag))
-        expected_lavaan = "1 ~ A\n2 ~ 1\nB ~ 2"
-        assert lavaan_result == expected_lavaan
+        with pytest.raises(ValueError, match=r"lavaan can't read the node names \['1', '2'\]"):
+            str(LavaanWriter(dag))
 
         dagitty_result = str(DagittyWriter(dag))
         expected_dagitty = "dag {\n1 -> 2\n2 -> B\nA -> 1\n}"
@@ -1113,21 +1162,24 @@ class TestDAGConversion:
         """Test conversion with special characters in node names"""
         dag = DAG([("node_1", "node_2"), ("var-3", "node_2")])
 
-        lavaan_result = str(LavaanWriter(dag))
-        expected_lavaan = "node_2 ~ node_1 + var-3"
-        assert lavaan_result == expected_lavaan
+        with pytest.raises(ValueError, match=r"lavaan can't read the node names \['var-3'\]"):
+            str(LavaanWriter(dag))
 
         dagitty_result = str(DagittyWriter(dag))
         expected_dagitty = 'dag {\nnode_1 -> node_2\n"var-3" -> node_2\n}'
         assert dagitty_result == expected_dagitty
 
+        dag = DAG([('say "hi"', "b"), ("A] B -> C", "b")])
+        dagitty_result = str(DagittyWriter(dag))
+        assert dagitty_result == 'dag {\n"A] B -> C" -> b\n"say \\"hi\\"" -> b\n}'
+        assert set(DagittyReader(string=dagitty_result).read().edges()) == set(dag.edges())
+
     def test_tuple_node_names(self):
         """Test conversion with tuple node names (hashable objects)"""
         dag = DAG([((1, 2), (3, 4)), ((5, 6), (3, 4))])
 
-        lavaan_result = str(LavaanWriter(dag))
-        expected_lavaan = "(3, 4) ~ (1, 2) + (5, 6)"
-        assert lavaan_result == expected_lavaan
+        with pytest.raises(ValueError, match="lavaan can't read the node names"):
+            str(LavaanWriter(dag))
 
         dagitty_result = str(DagittyWriter(dag))
         expected_dagitty = 'dag {\n"(1, 2)" -> "(3, 4)"\n"(5, 6)" -> "(3, 4)"\n}'
@@ -1239,20 +1291,20 @@ class TestDAGConversion:
         """Test that node names with spaces/special chars work as documented"""
         # Node names with spaces (should work but may need quoting in R)
         dag_spaces = DAG([("node with spaces", "target")])
-        lavaan_result = str(LavaanWriter(dag_spaces))
+        with pytest.raises(ValueError, match=r"lavaan can't read the node names \['node with spaces'\]"):
+            str(LavaanWriter(dag_spaces))
         dagitty_result = str(DagittyWriter(dag_spaces))
 
-        assert "target ~ node with spaces" == lavaan_result
         assert 'dag {\n"node with spaces" -> target\n}' == dagitty_result
         assert set(DagittyReader(string=dagitty_result).read().nodes()) == {"node with spaces", "target"}
 
     def test_unicode_support(self):
         """Test that unicode characters in node names are supported"""
         dag_unicode = DAG([("α", "β"), ("γ", "β")])
-        lavaan_result = str(LavaanWriter(dag_unicode))
+        with pytest.raises(ValueError, match="lavaan can't read the node names"):
+            str(LavaanWriter(dag_unicode))
         dagitty_result = str(DagittyWriter(dag_unicode))
 
-        assert "β ~ α + γ" == lavaan_result
         assert 'dag {\n"α" -> "β"\n"γ" -> "β"\n}' == dagitty_result
 
     def test_complex_dagitty_model(self):

@@ -66,7 +66,6 @@ class BIFReader(BaseReader):
 
     format_name = "bif"
     file_extensions = ["bif"]
-    accepts_model_class = False
 
     def __init__(self, path=None, string=None, include_properties=False, state_name_type=str):
         super().__init__(path=path, string=string)
@@ -330,6 +329,7 @@ class BIFWriter(BaseWriter):
     format_name = "bif"
     file_extensions = ["bif"]
     supported_models = (DiscreteBayesianNetwork,)
+    stores_parameters = True
 
     def __init__(self, model, round_values=None):
         super().__init__(model)

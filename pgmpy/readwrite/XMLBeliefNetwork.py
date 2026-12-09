@@ -38,7 +38,6 @@ class XBNReader(BaseReader):
 
     format_name = "xbn"
     file_extensions = ["xbn"]
-    accepts_model_class = False
 
     def __init__(self, path=None, string=None):
         super().__init__(path=path, string=string)
@@ -277,6 +276,7 @@ class XBNWriter(BaseWriter):
     format_name = "xbn"
     file_extensions = ["xbn"]
     supported_models = (DiscreteBayesianNetwork,)
+    stores_parameters = True
 
     def __init__(self, model, encoding="utf-8", prettyprint=True):
         super().__init__(model)

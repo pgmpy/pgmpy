@@ -337,10 +337,12 @@ class TestSEM:
                          dem60 =~ y1 + y2 + y3 + y4
                          dem65 =~ y5 + y6 + y7 + y8
                        # regressions
-                         dem60 ~ ind60
+                         dem60 ~ 1 + ind60
                          dem65 ~ ind60 + dem60
                        # residual correlations
                          y1 ~~ y5
+                         y1 ~~ y1
+                         x4 ~~ x5
                          y2 ~~ y4 + y6
                          y3 ~~ y7
                          y4 ~~ y8
@@ -368,38 +370,30 @@ class TestSEM:
             ("dem65", "y8"),
         }
 
-        # Undirected Graph, needs to handle when edges returned in reverse.
         expected_err_edges = {
-            ("y1", "y5"),
-            ("y5", "y1"),
-            ("y2", "y6"),
-            ("y6", "y2"),
-            ("y2", "y4"),
-            ("y4", "y2"),
-            ("y3", "y7"),
-            ("y7", "y3"),
-            ("y4", "y8"),
-            ("y8", "y4"),
-            ("y6", "y8"),
-            ("y8", "y6"),
+            frozenset(("y1", "y5")),
+            frozenset(("y2", "y4")),
+            frozenset(("y2", "y6")),
+            frozenset(("y3", "y7")),
+            frozenset(("y4", "y8")),
+            frozenset(("y6", "y8")),
+            frozenset(("x4", "x5")),
         }
-
         expected_latents = {"dem60", "dem65", "ind60"}
-        assert set(model_from_str.graph.edges()) == expected_edges
-        assert set(model_from_file.graph.edges()) == expected_edges
-        assert not set(model_from_str.err_graph.edges()) - expected_err_edges
-        assert not set(model_from_file.err_graph.edges()) - expected_err_edges
-        assert set(model_from_str.latents) == expected_latents
-        assert set(model_from_file.latents) == expected_latents
 
         with pytest.warns(FutureWarning, match=r"`SEM.from_lavaan` is deprecated .* `SEM.load"):
-            deprecated = SEM.from_lavaan(string=model_str)
-        assert set(deprecated.graph.edges()) == expected_edges
+            deprecated_from_lavaan = SEM.from_lavaan(string="a ~ b", filename=tmp_path / "model.lav")
         with pytest.warns(FutureWarning, match=r'`SEM\(syntax="lavaan"\)` is deprecated .* `SEM.load'):
-            deprecated = SEM(syntax="lavaan", lavaan_str=model_str.split("\n"))
-        assert set(deprecated.graph.edges()) == expected_edges
-        assert not set(deprecated.err_graph.edges()) - expected_err_edges
-        assert set(deprecated.latents) == expected_latents
+            deprecated_syntax = SEM(syntax="lavaan", lavaan_str=model_str.split("\n"))
+        for model in (model_from_str, model_from_file, deprecated_from_lavaan, deprecated_syntax):
+            assert set(model.graph.edges()) == expected_edges
+            err_edges = set()
+            for edge in model.err_graph.edges():
+                err_edges.add(frozenset(edge))
+            assert err_edges == expected_err_edges
+            assert set(model.latents) == expected_latents
+            assert {"x4", "x5"} <= set(model.graph.nodes())
+            assert {"x4", "x5"} <= model.observed
 
     def test_from_lisrel(self):
         pass  # TODO: Add this test when done writing the tests for SEMAlg

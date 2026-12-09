@@ -34,7 +34,6 @@ class LGBNJSONReader(BaseReader):
 
     format_name = "json"
     file_extensions = ["json"]
-    accepts_model_class = False
 
     def __init__(self, path=None, string=None):
         super().__init__(path=path, string=string)
@@ -103,6 +102,7 @@ class LGBNJSONWriter(BaseWriter):
     format_name = "json"
     file_extensions = ["json"]
     supported_models = (LinearGaussianBayesianNetwork,)
+    stores_parameters = True
 
     def __str__(self):
         """

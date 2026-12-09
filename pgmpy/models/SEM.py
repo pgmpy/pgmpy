@@ -1,4 +1,6 @@
+import io
 import itertools
+import os
 
 import networkx as nx
 import numpy as np
@@ -116,6 +118,8 @@ class SEMGraph:
                 self.graph.add_edge(t[0], t[1], weight=np.nan)
             else:
                 raise ValueError(f"Expected tuple length: 2 or 3. Got {t} of len {len(t)}")
+        for t in err_corr:
+            self.graph.add_nodes_from(t[:2])
 
         self.latents = set(latents)
         self.observed = set(self.graph.nodes()) - self.latents
@@ -899,15 +903,36 @@ class SEM(_FileIOMixin, SEMGraph):
 
     @classmethod
     def from_lavaan(cls, string=None, filename=None):
-        """Deprecated, use ``SEM.load(filename)`` or ``pgmpy.readwrite.LavaanReader`` instead."""
-        from pgmpy.readwrite import LavaanReader
-
+        """Deprecated, use ``SEM.load(filename)`` instead."""
         _warn_external(
             f"`{cls.__name__}.from_lavaan` is deprecated since v1.2.0 and will be removed in v2.0. Use "
             f"`{cls.__name__}.load(filename)` instead, or `{cls.__name__}.load(io.StringIO(string))` for a string.",
             FutureWarning,
         )
-        return LavaanReader(path=filename, string=string, model_class=cls).read()
+        return cls.load(filename=filename or io.StringIO(string), filetype="lavaan")
+
+    @classmethod
+    def load(cls, filename: str | os.PathLike | io.IOBase, filetype: str | None = None, **kwargs) -> "SEM":
+        """
+        Reads the SEM, with its residual correlations, from a file in lavaan syntax.
+
+        Parameters
+        ----------
+        filename: str, os.PathLike or file-like object
+            The path of the file to read, or a file-like object with the file contents.
+
+        filetype: str (default: None)
+            The format of the file. lavaan is the only format for SEM.
+
+        kwargs: kwargs
+            Additional arguments for ``pgmpy.readwrite.LavaanReader``.
+
+        Returns
+        -------
+        SEM
+            The SEM in the file.
+        """
+        return super().load(filename=filename, filetype=filetype, model_class=cls, **kwargs)
 
     @classmethod
     def from_graph(cls, ebunch, latents=[], err_corr=[], err_var={}):

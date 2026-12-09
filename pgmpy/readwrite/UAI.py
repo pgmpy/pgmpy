@@ -46,7 +46,6 @@ class UAIReader(BaseReader):
 
     format_name = "uai"
     file_extensions = ["uai"]
-    accepts_model_class = False
 
     def __init__(self, path=None, string=None):
         super().__init__(path=path, string=string)
@@ -337,6 +336,7 @@ class UAIWriter(BaseWriter):
     format_name = "uai"
     file_extensions = ["uai"]
     supported_models = (DiscreteBayesianNetwork, DiscreteMarkovNetwork)
+    stores_parameters = True
 
     def __init__(self, model, round_values=None):
         super().__init__(model)

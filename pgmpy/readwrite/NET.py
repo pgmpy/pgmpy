@@ -58,6 +58,7 @@ class NETWriter(BaseWriter):
     format_name = "net"
     file_extensions = ["net"]
     supported_models = (DiscreteBayesianNetwork,)
+    stores_parameters = True
 
     def __init__(self, model):
         super().__init__(model)
@@ -342,7 +343,6 @@ class NETReader(BaseReader):
 
     format_name = "net"
     file_extensions = ["net"]
-    accepts_model_class = False
 
     def __init__(self, path=None, string=None, include_properties=False, defaultName="bn_model", state_name_type=str):
         super().__init__(path=path, string=string)

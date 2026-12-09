@@ -10,10 +10,8 @@ class BaseReader:
     """
     Base class for all model file readers.
 
-    Subclasses define the class attributes ``format_name``, ``file_extensions`` and ``accepts_model_class``, load
-    ``path`` or ``string`` in their constructor, and implement ``read``. Format-specific options are constructor
-    arguments. ``accepts_model_class`` is True for readers that build one of several classes, chosen by a
-    ``model_class`` argument that ``load`` sets to the calling class.
+    Subclasses define the class attributes ``format_name`` and ``file_extensions``, load ``path`` or ``string`` in their
+    constructor, and implement ``read``. Format-specific options are constructor arguments.
 
     Parameters
     ----------
@@ -28,12 +26,6 @@ class BaseReader:
 
     format_name: str
     file_extensions: list[str]
-    accepts_model_class: bool
-
-    def __init_subclass__(cls, **kwargs: Any):
-        super().__init_subclass__(**kwargs)
-        if not hasattr(cls, "accepts_model_class"):
-            raise TypeError(f"{cls.__name__} must set the class attribute `accepts_model_class`.")
 
     def __init__(self, path: str | os.PathLike | None = None, string: str | None = None):
         if (path is None) == (string is None):
@@ -62,8 +54,10 @@ class BaseWriter:
     """
     Base class for all model file writers.
 
-    Subclasses define the class attributes ``format_name``, ``file_extensions`` and ``supported_models``, and implement
-    ``__str__``. Format-specific options are constructor arguments.
+    Subclasses define the class attributes ``format_name``, ``file_extensions``, ``supported_models`` and
+    ``stores_parameters``, and implement ``__str__``. Format-specific options are constructor arguments.
+    ``stores_parameters`` is False for formats that store only the graph structure, such as dagitty. Writing a model
+    with CPDs in such a format warns that the CPDs are not saved.
 
     Parameters
     ----------
@@ -74,6 +68,12 @@ class BaseWriter:
     format_name: str
     file_extensions: list[str]
     supported_models: tuple[type, ...]
+    stores_parameters: bool
+
+    def __init_subclass__(cls, **kwargs: Any):
+        super().__init_subclass__(**kwargs)
+        if not hasattr(cls, "stores_parameters"):
+            raise TypeError(f"{cls.__name__} must set the class attribute `stores_parameters`.")
 
     def __init__(self, model: Any):
         if not isinstance(model, self.supported_models):
@@ -95,5 +95,12 @@ class BaseWriter:
         filename : str or os.PathLike
             Path of the file to write.
         """
+        if not self.stores_parameters and getattr(self.model, "cpds", []):
+            _warn_external(
+                f"The {self.format_name} format stores only the graph structure, so the CPDs of the "
+                f"{type(self.model).__name__} are not saved. Read the file with "
+                f'`DAG.load(filename, filetype="{self.format_name}")`.',
+                UserWarning,
+            )
         with open(filename, "w", encoding="utf-8") as f:
             f.write(str(self))

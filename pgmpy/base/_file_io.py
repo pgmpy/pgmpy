@@ -52,6 +52,7 @@ class _FileIOMixin:
             The format in which to write the graph or model. If None, the format is inferred from the file extension,
             falling back to the class's default format (dagitty for DAG, bif for DiscreteBayesianNetwork, json for
             LinearGaussianBayesianNetwork, lavaan for SEM). See ``pgmpy.readwrite.FORMATS`` for the available formats.
+            dagitty and lavaan store only the graph structure, and warn that the CPDs of a model are not saved.
 
         kwargs: kwargs
             Additional arguments for the writer class of the format. Please refer to the writer class for details.
@@ -106,8 +107,6 @@ class _FileIOMixin:
         {'Z'}
         """
         reader, _ = cls._get_reader_writer(filename, filetype)
-        if reader.accepts_model_class:
-            kwargs["model_class"] = cls
 
         if isinstance(filename, (str, os.PathLike)):
             model = reader(path=filename, **kwargs).read()
@@ -118,5 +117,8 @@ class _FileIOMixin:
             model = reader(string=content, **kwargs).read()
 
         if not isinstance(model, cls):
-            raise TypeError(f"Expected the file to contain a {cls.__name__}. Got a {type(model).__name__}.")
+            raise TypeError(
+                f"Expected the file to contain a {cls.__name__}. Got a {type(model).__name__}. Read it with "
+                f"`{type(model).__name__}.load` instead."
+            )
         return model

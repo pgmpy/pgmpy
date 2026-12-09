@@ -1,10 +1,12 @@
+import warnings
+
 import pytest
 
 from pgmpy.base import DAG, PDAG, UndirectedGraph
 from pgmpy.example_models import load_model
 from pgmpy.models import SEM, DiscreteBayesianNetwork, DiscreteMarkovNetwork, LinearGaussianBayesianNetwork
 from pgmpy.readwrite import FORMATS
-from pgmpy.readwrite._base import BaseReader
+from pgmpy.readwrite._base import BaseWriter
 
 
 @pytest.fixture(scope="module")
@@ -42,7 +44,9 @@ def test_get_model_deprecated_alias(models, name):
 def test_graph_save_load(models, tmp_path):
     dag = DAG([("A", "B"), ("C", "B")], latents={"C"}, exposures={"A"}, outcomes={"B"})
     dag.add_node("carry matches")
-    dag.save(tmp_path / "graph.txt")
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", UserWarning)
+        dag.save(tmp_path / "graph.txt")
     loaded = DAG.load(tmp_path / "graph.txt")
     assert set(loaded.edges()) == set(dag.edges())
     assert set(loaded.nodes()) == set(dag.nodes())
@@ -51,15 +55,24 @@ def test_graph_save_load(models, tmp_path):
     assert loaded.get_role("outcomes") == ["B"]
 
     asia = models["discrete"]
-    asia.save(tmp_path / "asia.txt", filetype="dagitty")
-    assert set(DAG.load(tmp_path / "asia.txt").edges()) == set(asia.edges())
-    with pytest.raises(TypeError, match="Expected the file to contain a DiscreteBayesianNetwork. Got a DAG."):
-        DiscreteBayesianNetwork.load(tmp_path / "asia.txt", filetype="dagitty")
+    for filetype in ("dagitty", "lavaan"):
+        with pytest.warns(
+            UserWarning,
+            match=f"The {filetype} format stores only the graph structure, so the CPDs of the DiscreteBayesianNetwork "
+            f'are not saved. Read the file with `DAG.load\\(filename, filetype="{filetype}"\\)`.',
+        ):
+            asia.save(tmp_path / f"asia_{filetype}.txt", filetype=filetype)
+        assert set(DAG.load(tmp_path / f"asia_{filetype}.txt", filetype=filetype).edges()) == set(asia.edges())
+        with pytest.raises(
+            TypeError,
+            match="Expected the file to contain a DiscreteBayesianNetwork. Got a DAG. Read it with `DAG.load` instead.",
+        ):
+            DiscreteBayesianNetwork.load(tmp_path / f"asia_{filetype}.txt", filetype=filetype)
     (tmp_path / "lgbn.txt").write_text("dag { X -> Y [beta=0.4] }")
     lgbn = LinearGaussianBayesianNetwork.load(tmp_path / "lgbn.txt", filetype="dagitty")
     assert lgbn.get_cpds("Y").beta[1] == 0.4
-    with pytest.raises(TypeError, match="accepts_model_class"):
-        type("Reader", (BaseReader,), {})
+    with pytest.raises(TypeError, match="stores_parameters"):
+        type("Writer", (BaseWriter,), {})
 
     sem_str = "dem60 =~ y1 + y2\nind60 =~ x1 + x2\ndem60 ~ ind60\ny1 ~~ y2"
     (tmp_path / "sem.txt").write_text(sem_str)
