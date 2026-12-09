@@ -57,63 +57,10 @@ def parse_dagitty(lines):
         return isinstance(token, str) and set(token) <= set(edge_chars)
 
     def handle_edge_stat(edge_stat, latents, ebunch, betas):
-        all_vars = set()
+        # Step 1: A string is a single variable.
         # ParseResults type is resolved at call time (ParseResults imported later)
         if not isinstance(edge_stat, ParseResults) and not isinstance(edge_stat, list):
             return {edge_stat.strip('"').strip("'").rstrip(",")}
-
-        length = len(edge_stat)
-
-        # Handle wrapper group { a } or { X -> Y }
-        # These parse as ['a'] or [['X', '->', 'Y']], both have length 1.
-        if length == 1:
-            # This is a group with one item; recurse on the item itself.
-            return handle_edge_stat(edge_stat[0], latents, ebunch, betas)
-
-        # If longer than 3, or a group of three variables {a b c}, split into smaller edge/stat parts and handle
-        # recursively
-        if length > 3 or (length == 3 and not is_edge_token(edge_stat[1])):
-            start_i = 0
-            while start_i < length - 1:
-                # Parse {a -> b -> c} or {a <- b <- c} etc
-                if is_edge_token(edge_stat[start_i + 1]):
-                    end_i = start_i + 2
-                else:
-                    # subgraph/list of variables {a b c}
-                    end_i = start_i + 1
-
-                all_vars.update(handle_edge_stat(edge_stat[start_i : end_i + 1], latents, ebunch, betas))
-
-                # Parse `edge` [beta=float]
-                if end_i + 1 < length and isinstance(edge_stat[end_i + 1], ParseResults):
-                    if isinstance(edge_stat[end_i + 1][0], str) and edge_stat[end_i + 1][0] == "beta":
-                        source = edge_stat[start_i]
-                        target = edge_stat[end_i]
-                        beta = edge_stat[end_i + 1][1]
-                        if target not in betas:
-                            betas[target] = {}
-                        betas[target][source] = beta
-                        break
-                start_i = end_i
-
-            return all_vars
-
-        # Now edge_stat length is 1 or 2 or 3
-        length = len(edge_stat)
-        right_i = 1 if length == 2 else 2
-
-        # resolve left and right vars (may be subgraphs)
-        left_vars = handle_edge_stat(edge_stat[0], latents, ebunch, betas)
-        right_vars = handle_edge_stat(edge_stat[right_i], latents, ebunch, betas)
-        all_vars.update(left_vars)
-        all_vars.update(right_vars)
-
-        # No edges created for subgraph {X Y}
-        if length == 2:
-            return all_vars
-
-        # token representing the edge symbol, e.g., "->", "<-",
-        token = edge_stat[1]
 
         # Helper to map visual characters to mark characters used by MAG/PAG
         def char_to_mark(c):
@@ -128,45 +75,72 @@ def parse_dagitty(lines):
             # fallback (shouldn't happen)
             return c
 
-        # For MAG/PAG we want to create 4-tuple edges (u, v, tail_mark_on_u, head_mark_on_v)
-        # For DAG we keep the old behavior (u, v) and create artificial latent for <->.
-        for left_var in sorted(left_vars):
-            for right_var in sorted(right_vars):
-                if target_type.upper() in ("MAG", "PAG", "PDAG"):
-                    t = str(token)
-                    left_mark = char_to_mark(t[0])
-                    right_mark = char_to_mark(t[-1])
+        # Step 2: Otherwise it is a sequence of variables and groups, which edge tokens may join, e.g. {a b} or
+        #         a -> {b c} -> d. Resolve each variable or group once.
+        all_vars = set()
+        left_vars = None
+        token = None
+        for index, item in enumerate(edge_stat):
+            if is_edge_token(item):
+                token = item
+                continue
 
-                    # Normalize directed edges so that directed edge is stored as (tail, head, "-", ">")
-                    # i.e., if visual marks indicate right-to-left arrow (left_mark==">" and right_mark=="-"),
-                    # we reverse the order to keep tail '-' first and head '>' second.
-                    if (left_mark, right_mark) == ("-", ">"):
-                        ebunch.append((left_var, right_var, "-", ">"))
-                    elif (left_mark, right_mark) == (">", "-"):
-                        ebunch.append((right_var, left_var, "-", ">"))
-                    else:
-                        # other cases: bidirected (">", ">"), circle marks ("o", ">"), ("o", "o"), ("-", "-"), etc.
-                        ebunch.append((left_var, right_var, left_mark, right_mark))
-                else:
-                    # DAG behavior (backwards compatible)
-                    if token == "->":
-                        ebunch.append((left_var, right_var))
-                    elif token == "<-":
-                        ebunch.append((right_var, left_var))
-                    elif token == "<->":
-                        # represent bidirected in DAG-as-MAG form using an artificial latent confounder
-                        latent_var = (
-                            f"u_{left_var}_{right_var}" if left_var < right_var else f"u_{right_var}_{left_var}"
-                        )
-                        latents.append(latent_var)
-                        ebunch.append((latent_var, left_var))
-                        ebunch.append((latent_var, right_var))
-                        all_vars.add(latent_var)
-                    else:
-                        raise ValueError(
-                            f"Edge type '{token}' in '{left_var} {token} {right_var}' is not supported in a DAG. Use "
-                            "'->', '<-' or '<->'."
-                        )
+            # Step 2.1: Parse `edge` [beta=float]
+            if isinstance(item, ParseResults) and isinstance(item[0], str) and item[0] == "beta":
+                source = edge_stat[index - 3]
+                target = edge_stat[index - 1]
+                if target not in betas:
+                    betas[target] = {}
+                betas[target][source] = item[1]
+                continue
+
+            right_vars = handle_edge_stat(item, latents, ebunch, betas)
+            all_vars.update(right_vars)
+
+            # Step 2.2: Add an edge between every pair of variables on either side of an edge token.
+            # For MAG/PAG we want to create 4-tuple edges (u, v, tail_mark_on_u, head_mark_on_v)
+            # For DAG we keep the old behavior (u, v) and create artificial latent for <->.
+            if token is not None:
+                for left_var in sorted(left_vars):
+                    for right_var in sorted(right_vars):
+                        if target_type.upper() in ("MAG", "PAG", "PDAG"):
+                            t = str(token)
+                            left_mark = char_to_mark(t[0])
+                            right_mark = char_to_mark(t[-1])
+
+                            # Normalize directed edges so that directed edge is stored as (tail, head, "-", ">")
+                            # i.e., if visual marks indicate right-to-left arrow (left_mark==">" and
+                            # right_mark=="-"), we reverse the order to keep tail '-' first and head '>' second.
+                            if (left_mark, right_mark) == ("-", ">"):
+                                ebunch.append((left_var, right_var, "-", ">"))
+                            elif (left_mark, right_mark) == (">", "-"):
+                                ebunch.append((right_var, left_var, "-", ">"))
+                            else:
+                                # other cases: bidirected (">", ">"), circle marks ("o", ">"), ("o", "o"),
+                                # ("-", "-"), etc.
+                                ebunch.append((left_var, right_var, left_mark, right_mark))
+                        else:
+                            # DAG behavior (backwards compatible)
+                            if token == "->":
+                                ebunch.append((left_var, right_var))
+                            elif token == "<-":
+                                ebunch.append((right_var, left_var))
+                            elif token == "<->":
+                                # represent bidirected in DAG-as-MAG form using an artificial latent confounder
+                                latent_var = (
+                                    f"u_{left_var}_{right_var}" if left_var < right_var else f"u_{right_var}_{left_var}"
+                                )
+                                latents.append(latent_var)
+                                ebunch.append((latent_var, left_var))
+                                ebunch.append((latent_var, right_var))
+                                all_vars.add(latent_var)
+                            else:
+                                raise ValueError(
+                                    f"Edge type '{token}' in '{left_var} {token} {right_var}' is not supported in a "
+                                    "DAG. Use '->', '<-' or '<->'."
+                                )
+            left_vars = right_vars
+            token = None
 
         return all_vars
 
@@ -204,11 +178,13 @@ def parse_dagitty(lines):
 
     import re
 
-    # Step 1: Strip the optional graph type header and the braces around the statements. Without a header,
-    #         the input is a list of statements of a DAG.
+    # Step 1: Strip the optional graph type header, with an optional graph name, and the braces around the
+    #         statements. Without a header, the input is a list of statements of a DAG.
     lines = split_at_betas(lines)
     target_type = "DAG"
-    header_match = re.match(r"\s*(dag|mag|pag|pdag)\s*\{(.*)\}\s*$", "\n".join(lines), flags=re.IGNORECASE | re.DOTALL)
+    header_match = re.match(
+        r"\s*(dag|mag|pag|pdag)(?:\s+\w+)?\s*\{(.*)\}\s*$", "\n".join(lines), flags=re.IGNORECASE | re.DOTALL
+    )
     if header_match is not None:
         if header_match.group(1).lower() in ("mag", "pag"):
             target_type = header_match.group(1).upper()

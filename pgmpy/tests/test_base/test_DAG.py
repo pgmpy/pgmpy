@@ -753,6 +753,7 @@ class TestDAGParser:
             "{a b} -> {c d}": {("a", "c"), ("a", "d"), ("b", "c"), ("b", "d")},
             "{ {a b} -> c }": {("a", "c"), ("b", "c")},
             "dag\n{\na -> b\n}": {("a", "b")},
+            "dag example { a -> b }": {("a", "b")},
             "pdag { a -> b }": {("a", "b")},
             "dag { a -> {b} }": {("a", "b")},
             "dag { a -> {b c} }": {("a", "b"), ("a", "c")},
@@ -767,12 +768,18 @@ class TestDAGParser:
             "dag { a -> {b c d} -> e }": {("a", "b"), ("a", "c"), ("a", "d"), ("b", "e"), ("c", "e"), ("d", "e")},
             "dag { a -> {b c {d e} f} }": {("a", "b"), ("a", "c"), ("a", "d"), ("a", "e"), ("a", "f")},
             "dag { a -> {b {c d}} }": {("a", "b"), ("a", "c"), ("a", "d")},
+            "dag { {a b -> c} }": {("b", "c")},
+            "dag { {a {b {c d} e} f} -> g }": {(u, "g") for u in "abcdef"},
+            "dag { a -> {b -> {c d} -> e} -> f }": {("a", v) for v in "bcde"}
+            | {("b", "c"), ("b", "d"), ("c", "e"), ("d", "e")}
+            | {(u, "f") for u in "bcde"},
             "dag { {b c d} }": set(),
         }
         for string, expected_edges in cases.items():
             dag = DAG.from_dagitty(string)
             assert set(dag.edges()) == expected_edges
         assert set(DAG.from_dagitty("dag { {b c d} }").nodes()) == {"b", "c", "d"}
+        assert set(DAG.from_dagitty("dag example { a -> b }").nodes()) == {"a", "b"}
 
         for string, token in (("dag { a -- b }", "--"), ("dag { a >> b }", ">>")):
             with pytest.raises(ValueError, match=f"'{token}'"):

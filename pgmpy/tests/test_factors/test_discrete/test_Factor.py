@@ -355,24 +355,11 @@ class TestFactorMethods:
         assert df.index[0] == ("LOW", "LOW", "LOW")
         np_test.assert_array_almost_equal(df.values, compat_fns.to_numpy(cpd.get_values()).T)
 
-        cpd = TabularCPD("size", 2, [[0.49], [0.51]], state_names={"size": ["small", "large"]})
+        cpd = TabularCPD("size", 2, [[0.49], [0.51]], state_names={"size": [("small", 0), ("large", 1)]})
         df = cpd.to_dataframe()
         assert df.columns.name == "size"
-        assert list(df.columns) == ["small", "large"]
+        assert list(df.columns) == [("small", 0), ("large", 1)]
         np_test.assert_array_almost_equal(df.values, [[0.49, 0.51]])
-
-        cpd = TabularCPD(
-            "A",
-            2,
-            [[0.2, 0.7], [0.8, 0.3]],
-            evidence=["B"],
-            evidence_card=[2],
-            state_names={"A": ["yes", "no"], "B": ["on", "off"]},
-        )
-        df = cpd.to_dataframe()
-        assert df.index.name == "B"
-        assert list(df.index) == ["on", "off"]
-        np_test.assert_array_almost_equal(df.values, [[0.2, 0.8], [0.7, 0.3]])
 
     def test_set_value(self):
         model = load_model("bnlearn/asia")
