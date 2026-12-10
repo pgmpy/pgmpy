@@ -177,10 +177,10 @@ def get_example_model(model: str):
         return LinearGaussianBayesianNetwork.load(full_path)
 
     elif model in dag_models:
-        from pgmpy.base import DAG
+        from pgmpy.readwrite import DagittyReader
 
         fullpath = files("pgmpy") / path
-        return DAG.from_dagitty(filename=fullpath)
+        return DagittyReader(path=fullpath).read()
 
     elif model in hybrid_models:
         raise ValueError("Hybrid models aren't supported yet.")
