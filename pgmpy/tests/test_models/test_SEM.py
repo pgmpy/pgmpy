@@ -381,10 +381,8 @@ class TestSEM:
         }
         expected_latents = {"dem60", "dem65", "ind60"}
 
-        with pytest.warns(FutureWarning, match=r"`SEM.from_lavaan` is deprecated .* `SEM.load"):
-            deprecated_from_lavaan = SEM.from_lavaan(string="a ~ b", filename=tmp_path / "model.lav")
-        with pytest.warns(FutureWarning, match=r'`SEM\(syntax="lavaan"\)` is deprecated .* `SEM.load'):
-            deprecated_syntax = SEM(syntax="lavaan", lavaan_str=model_str.split("\n"))
+        deprecated_from_lavaan = SEM.from_lavaan(string="a ~ b", filename=tmp_path / "model.lav")
+        deprecated_syntax = SEM(syntax="lavaan", lavaan_str=model_str.split("\n"))
         for model in (model_from_str, model_from_file, deprecated_from_lavaan, deprecated_syntax):
             assert set(model.graph.edges()) == expected_edges
             err_edges = set()

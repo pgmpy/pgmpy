@@ -61,9 +61,14 @@ class _FileIOMixin:
 
         filetype: str (default: None)
             The format in which to write the graph or model. If None, the file extension gives the format if it is the
-            name of one, and otherwise the class's default format is used (dagitty for DAG, bif for
-            DiscreteBayesianNetwork, json for LinearGaussianBayesianNetwork, uai for DiscreteMarkovNetwork, lavaan for
-            SEM). dagitty and lavaan store only the graph structure, and warn that the CPDs of a model are not saved.
+            name of one, such as ``model.bif``. Otherwise, the default format of the class is used:
+
+            - ``DAG``: dagitty
+            - ``DiscreteBayesianNetwork``: bif
+            - ``LinearGaussianBayesianNetwork``: json
+            - ``SEM``: lavaan
+
+            dagitty and lavaan store only the graph structure, and warn that the CPDs of a model are not saved.
 
         kwargs: kwargs
             Additional arguments for the writer class of the format. Please refer to the writer class for details.
@@ -91,9 +96,13 @@ class _FileIOMixin:
             The path along with the filename of the file to read, or a file-like object with the file contents.
 
         filetype: str (default: None)
-            The format of the file. If None, the file extension gives the format if it is the name of one, and
-            otherwise the class's default format is used (dagitty for DAG, bif for DiscreteBayesianNetwork, json for
-            LinearGaussianBayesianNetwork, uai for DiscreteMarkovNetwork, lavaan for SEM).
+            The format of the file. If None, the file extension gives the format if it is the name of one, such as
+            ``model.bif``. Otherwise, the default format of the class is used:
+
+            - ``DAG``: dagitty
+            - ``DiscreteBayesianNetwork``: bif
+            - ``LinearGaussianBayesianNetwork``: json
+            - ``SEM``: lavaan
 
         kwargs: kwargs
             Additional arguments for the reader class of the format. Please refer to the reader class for details.

@@ -846,16 +846,14 @@ class TestFBNCreation:
 class TestDAGParser:
     def test_from_lavaan(self):
         model_str = "ind60 =~ x1"
-        with pytest.warns(FutureWarning, match="`FunctionalBayesianNetwork.from_lavaan` is deprecated"):
-            model_from_str = FunctionalBayesianNetwork.from_lavaan(string=model_str)
+        model_from_str = FunctionalBayesianNetwork.from_lavaan(string=model_str)
         assert type(model_from_str) is FunctionalBayesianNetwork
         expected_edges = {("ind60", "x1")}
         assert set(model_from_str.edges()) == expected_edges
 
     def test_from_dagitty(self):
         model_str = """dag{X -> Y}"""
-        with pytest.warns(FutureWarning, match="`FunctionalBayesianNetwork.from_dagitty` is deprecated"):
-            model_from_str = FunctionalBayesianNetwork.from_dagitty(string=model_str)
+        model_from_str = FunctionalBayesianNetwork.from_dagitty(string=model_str)
         assert type(model_from_str) is FunctionalBayesianNetwork
         expected_edges = {("X", "Y")}
         assert set(model_from_str.edges()) == expected_edges

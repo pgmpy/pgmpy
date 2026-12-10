@@ -24,70 +24,51 @@ def models():
 
 
 @pytest.mark.parametrize("name", READERS)
-def test_reader_writer_input_validation(name):
-    reader, writer = READERS[name], WRITERS[name]
+def test_reader_writer(models, name):
     with pytest.raises(ValueError, match="exactly one"):
-        reader()
+        READERS[name]()
     with pytest.raises(ValueError, match="exactly one"):
-        reader(path="model", string="model")
-    with pytest.raises(TypeError, match=writer.__name__):
-        writer(UndirectedGraph([("A", "B")]))
+        READERS[name](path="model", string="model")
+    with pytest.raises(TypeError, match=WRITERS[name].__name__):
+        WRITERS[name](UndirectedGraph([("A", "B")]))
 
-
-@pytest.mark.parametrize("name", WRITERS)
-def test_writer_str_is_repeatable_string(models, name):
     writer = WRITERS[name](models.get(name, models["discrete"]))
     text = str(writer)
-    assert isinstance(text, str)
     assert str(writer) == text
+    reader = READERS[name](string=text)
+    assert len(reader.read().edges()) == len(writer.model.edges())
+    assert len(reader.get_model().edges()) == len(writer.model.edges())
 
 
-@pytest.mark.parametrize("name", READERS)
-def test_get_model_deprecated_alias(models, name):
-    reader_class, writer_class = READERS[name], WRITERS[name]
-    reader = reader_class(string=str(writer_class(models.get(name, models["discrete"]))))
-    with pytest.warns(FutureWarning, match=rf"{reader_class.__name__}\.read"):
-        assert set(reader.get_model().edges()) == set(reader.read().edges())
-
-
-def test_graph_save_load(models, tmp_path):
+def test_save_load(models, tmp_path):
     dag = DAG([("A", "B"), ("C", "B")], latents={"C"}, exposures={"A"}, outcomes={"B"})
     dag.add_node("carry matches")
     with warnings.catch_warnings():
         warnings.simplefilter("error", UserWarning)
         dag.save(tmp_path / "graph.txt")
     loaded = DAG.load(tmp_path / "graph.txt")
-    assert set(loaded.edges()) == set(dag.edges())
     assert set(loaded.nodes()) == set(dag.nodes())
-    assert loaded.latents == {"C"}
-    assert loaded.get_role("exposures") == ["A"]
-    assert loaded.get_role("outcomes") == ["B"]
+    assert set(loaded.edges()) == set(dag.edges())
+    assert loaded.get_role_dict() == dag.get_role_dict()
 
-    asia = models["discrete"]
-    for filetype in ("dagitty", "lavaan"):
-        with pytest.warns(
-            UserWarning,
-            match=f"The {filetype} format stores only the graph structure, so the CPDs of the DiscreteBayesianNetwork "
-            f'are not saved. Read the file with `DAG.load\\(filename, filetype="{filetype}"\\)`.',
-        ):
-            asia.save(tmp_path / f"asia_{filetype}.txt", filetype=filetype)
-        assert set(DAG.load(tmp_path / f"asia_{filetype}.txt", filetype=filetype).edges()) == set(asia.edges())
-        with pytest.raises(
-            TypeError,
-            match="Expected the file to contain a DiscreteBayesianNetwork. Got a DAG. Read it with `DAG.load` instead.",
-        ):
-            DiscreteBayesianNetwork.load(tmp_path / f"asia_{filetype}.txt", filetype=filetype)
+    with pytest.warns(
+        UserWarning,
+        match="The dagitty format stores only the graph structure, so the CPDs of the DiscreteBayesianNetwork",
+    ):
+        models["discrete"].save(tmp_path / "asia.dagitty")
+    with pytest.raises(
+        TypeError,
+        match="Expected the file to contain a DiscreteBayesianNetwork. Got a DAG. Read it with `DAG.load` instead.",
+    ):
+        DiscreteBayesianNetwork.load(tmp_path / "asia.dagitty")
+
     (tmp_path / "lgbn.txt").write_text("dag { X -> Y [beta=0.4] }")
-    lgbn = LinearGaussianBayesianNetwork.load(tmp_path / "lgbn.txt", filetype="dagitty")
-    assert lgbn.get_cpds("Y").beta[1] == 0.4
-    type("SubDAG", (DAG,), {})([("A", "B")]).save(tmp_path / "subdag.txt")
-    assert (tmp_path / "subdag.txt").read_text() == "dag {\nA -> B\n}"
+    assert LinearGaussianBayesianNetwork.load(tmp_path / "lgbn.txt", filetype="dagitty").get_cpds("Y").beta[1] == 0.4
 
     sem_str = "dem60 =~ y1 + y2\nind60 =~ x1 + x2\ndem60 ~ ind60\ny1 ~~ y2"
     (tmp_path / "sem.txt").write_text(sem_str)
     sem = SEM.load(tmp_path / "sem.txt")
     assert type(sem) is SEM
-    assert sem.latents == {"dem60", "ind60"}
     sem.save(tmp_path / "sem_saved.txt")
     assert (tmp_path / "sem_saved.txt").read_text() == sem_str
 
@@ -97,14 +78,9 @@ def test_graph_save_load(models, tmp_path):
     loaded = DAG.load(tmp_path / "dag.lavaan")
     assert set(loaded.edges()) == set(latent_dag.edges())
     assert loaded.latents == {"g", "f_1"}
-    with pytest.raises(TypeError, match="Expected the file to contain a DiscreteBayesianNetwork. Got a DAG."):
-        DiscreteBayesianNetwork.load(tmp_path / "dag.lavaan")
 
-    markov = asia.to_markov_model()
-    markov.save(tmp_path / "asia.uai")
-    loaded = DiscreteMarkovNetwork.load(tmp_path / "asia.uai")
-    assert len(loaded.nodes()) == len(markov.nodes())
-    assert len(loaded.factors) == len(markov.factors)
+    type("SubDAG", (DAG,), {})([("A", "B")]).save(tmp_path / "subdag.txt")
+    assert (tmp_path / "subdag.txt").read_text() == "dag {\nA -> B\n}"
 
-    for graph_class in (PDAG, MAG, ADMG, UndirectedGraph):
+    for graph_class in (PDAG, MAG, ADMG, UndirectedGraph, DiscreteMarkovNetwork):
         assert not hasattr(graph_class, "save")

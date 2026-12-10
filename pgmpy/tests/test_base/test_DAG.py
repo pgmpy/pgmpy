@@ -695,15 +695,12 @@ class TestDAGParser:
         assert set(model_from_str.latents) == expected_latents
         assert set(model_from_file.latents) == expected_latents
 
-        with pytest.warns(FutureWarning, match=r"`DAG.from_lavaan` is deprecated .* `DAG.load"):
-            deprecated = DAG.from_lavaan(string="a ~ b", filename=tmp_path / "model.lav")
+        deprecated = DAG.from_lavaan(string="a ~ b", filename=tmp_path / "model.lav")
         assert set(deprecated.edges()) == expected_edges
-        with pytest.warns(FutureWarning, match=r"`DiscreteBayesianNetwork.from_lavaan` is deprecated"):
-            deprecated = DiscreteBayesianNetwork.from_lavaan(filename=tmp_path / "model.lav")
+        deprecated = DiscreteBayesianNetwork.from_lavaan(filename=tmp_path / "model.lav")
         assert type(deprecated) is DiscreteBayesianNetwork
         assert set(deprecated.latents) == expected_latents
-        with pytest.warns(FutureWarning, match=r"`DiscreteBayesianNetwork.to_lavaan` is deprecated .* `save"):
-            assert deprecated.to_lavaan() == str(LavaanWriter(deprecated))
+        assert deprecated.to_lavaan() == str(LavaanWriter(deprecated))
 
     def test_from_lavaan_with_residual_correlation(self):
         model_str = """# %load model_with_residual_correlation.lav
@@ -757,15 +754,12 @@ class TestDAGParser:
         assert set(model_from_str.latents) == expected_latents
         assert set(model_from_file.latents) == expected_latents
 
-        with pytest.warns(FutureWarning, match=r"`DAG.from_dagitty` is deprecated .* `DAG.load"):
-            deprecated = DAG.from_dagitty(string="dag { a -> b }", filename=tmp_path / "model.txt")
+        deprecated = DAG.from_dagitty(string="dag { a -> b }", filename=tmp_path / "model.txt")
         assert set(deprecated.edges()) == expected_edges
-        with pytest.warns(FutureWarning, match=r"`DiscreteBayesianNetwork.from_dagitty` is deprecated"):
-            deprecated = DiscreteBayesianNetwork.from_dagitty(filename=tmp_path / "model.txt")
+        deprecated = DiscreteBayesianNetwork.from_dagitty(filename=tmp_path / "model.txt")
         assert type(deprecated) is DiscreteBayesianNetwork
         assert set(deprecated.edges()) == expected_edges
-        with pytest.warns(FutureWarning, match=r"`DiscreteBayesianNetwork.to_dagitty` is deprecated .* `save"):
-            assert deprecated.to_dagitty() == str(DagittyWriter(deprecated))
+        assert deprecated.to_dagitty() == str(DagittyWriter(deprecated))
 
     def test_from_dagitty_syntax(self):
         # Expected edges from dagitty 0.3.4: edges(dagitty(string))

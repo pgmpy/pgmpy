@@ -61,7 +61,6 @@ The `save` and `load` methods support these formats:
 
 - `DiscreteBayesianNetwork`: BIF (default), NET, XMLBIF, XDSL, XBN, and UAI.
 - `LinearGaussianBayesianNetwork`: bnlearn-compatible JSON (default).
-- `DiscreteMarkovNetwork`: UAI (default).
 - `DAG`: dagitty (default) and lavaan. These formats store only the graph, so a Bayesian
   network saved in them loses its CPDs.
 - `SEM`: lavaan (default).

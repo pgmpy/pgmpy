@@ -336,7 +336,6 @@ class UAIWriter(BaseWriter):
         "name": "uai",
         "supported_graph_types": [DiscreteBayesianNetwork, DiscreteMarkovNetwork],
         "capability:parameters": True,
-        "default_for": DiscreteMarkovNetwork,
     }
 
     def __init__(self, model, round_values=None):
