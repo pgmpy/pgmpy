@@ -101,7 +101,32 @@ class CausalInfluenceDiagram(DAG):
         return list(nodes)
 
     def add_node(self, node_for_adding: Hashable, role: str | None = None, **attr):
-        """Add a node with a role; new nodes default to ``"chance"``."""
+        """Add a node and assign it a role.
+
+        If `role` is omitted, a new node defaults to the chance role. When an existing
+        node already has a role, omitting `role` preserves it. Assigning a different
+        role replaces the existing chance, decision, or utility role.
+
+        Parameters
+        ----------
+        node_for_adding : hashable
+            Node to add.
+        role : {'chance', 'decision', 'utility'}, optional
+            Role to assign to the node.
+        **attr
+            Additional node attributes passed to the underlying graph.
+
+        Raises
+        ------
+        ValueError
+            If `role` is not an allowed node role.
+
+        Warns
+        -----
+        UserWarning
+            If an existing role is replaced with a different role.
+        """
+
         if role is not None and role not in self._ALLOWED_NODE_ROLES:
             raise ValueError(f"role must be one of {list(self._ALLOWED_NODE_ROLES)}, but got {role!r}.")
 
@@ -124,6 +149,24 @@ class CausalInfluenceDiagram(DAG):
             self.with_role(role=role, variables=[node_for_adding], inplace=True)
 
     def add_nodes_from(self, nodes_for_adding, **attr):
+        """Add multiple nodes to the diagram.
+
+        Each item may be a node or a ``(node, attribute_dict)`` pair. Keyword
+        attributes apply to every node; attributes in an individual pair take
+        precedence over the keyword attributes. Nodes are added using :meth:`add_node`,
+        so nodes without an existing or explicit role default to the chance role.
+
+        Parameters
+        ----------
+        nodes_for_adding : iterable
+            Nodes or ``(node, attribute_dict)`` pairs to add.
+        **attr
+            Attributes applied to each added node.
+
+        Returns
+        -------
+        None
+        """
         for item in nodes_for_adding:
             if isinstance(item, tuple) and len(item) == 2 and isinstance(item[1], Mapping):
                 node, node_attr = item
@@ -132,30 +175,101 @@ class CausalInfluenceDiagram(DAG):
                 self.add_node(item, **attr)
 
     def add_edge(self, u_of_edge: Hashable, v_of_edge: Hashable, **attr):
+        """Add a directed edge to the diagram.
+
+        Any endpoint not already in the diagram is added with the default chance role.
+
+        Parameters
+        ----------
+        u_of_edge : hashable
+            Source node.
+        v_of_edge : hashable
+            Destination node.
+        **attr
+            Additional edge attributes.
+
+        Returns
+        -------
+        None
+        """
         self.add_nodes_from(node for node in (u_of_edge, v_of_edge) if node not in self)
         super().add_edge(u_of_edge, v_of_edge, **attr)
 
     def remove_node(self, n: Hashable):
-        """Remove a node and any parameterization assigned to it."""
+        """Remove a node and its assigned parameterization.
+
+        The node's probability parameterization, policy, and utility function are
+        removed along with the node and its incident edges.
+
+        Parameters
+        ----------
+        n : hashable
+            Node to remove.
+
+        Raises
+        ------
+        NetworkXError
+            If the node is not in the diagram.
+
+        Returns
+        -------
+        None
+        """
         super().remove_node(n)
         self._probabilities.pop(n, None)
         self._policies.pop(n, None)
         self._utilities.pop(n, None)
 
     def remove_nodes_from(self, nodes: Iterable[Hashable]):
-        """Remove nodes and any parameterizations assigned to them."""
+        """Remove nodes and their assigned parameterizations.
+
+        Each node is removed using :meth:`remove_node`; removing a node also removes
+        its incident edges and any probability parameterization, policy, or utility
+        function assigned to it.
+
+        Parameters
+        ----------
+        nodes : iterable of hashable
+            Nodes to remove.
+
+        Raises
+        ------
+        NetworkXError
+            If a requested node is not in the diagram.
+
+        Returns
+        -------
+        None
+        """
         for node in nodes:
             self.remove_node(node)
 
     def clear(self):
-        """Remove all nodes, edges, and assigned parameterizations."""
+        """Remove all nodes, edges, and assigned parameterizations.
+
+        This also clears all probability parameterizations, policies, and utility
+        functions stored by the diagram.
+
+        Returns
+        -------
+        None
+        """
         super().clear()
         self._probabilities.clear()
         self._policies.clear()
         self._utilities.clear()
 
     def copy(self):
-        """Copy the diagram, its roles, and assigned parameterizations."""
+        """Return a copy of the diagram and its assigned parameterizations.
+
+        The graph and the parameterization dictionaries are copied. The parameterization
+        objects and utility callables referenced by those dictionaries are not deep-copied.
+
+        Returns
+        -------
+        CausalInfluenceDiagram
+            A copy of this diagram.
+        """
         copied = super().copy()
         copied._probabilities = self._probabilities.copy()
         copied._policies = self._policies.copy()
@@ -164,17 +278,35 @@ class CausalInfluenceDiagram(DAG):
 
     @property
     def chance_nodes(self):
-        """Get the nodes with the chance role, in graph order."""
+        """Get the nodes with the chance role, in graph order.
+
+        Returns
+        -------
+        list of hashable
+            Nodes assigned the chance role.
+        """
         return self.get_role("chance")
 
     @property
     def decision_nodes(self):
-        """Get the nodes with the decision role, in graph order."""
+        """Get the nodes with the decision role, in graph order.
+
+        Returns
+        -------
+        list of hashable
+            Nodes assigned the decision role.
+        """
         return self.get_role("decision")
 
     @property
     def utility_nodes(self):
-        """Get the nodes with the utility role, in graph order."""
+        """Get the nodes with the utility role, in graph order.
+
+        Returns
+        -------
+        list of hashable
+            Nodes assigned the utility role.
+        """
         return self.get_role("utility")
 
     def check_model(self):
@@ -186,8 +318,21 @@ class CausalInfluenceDiagram(DAG):
         * Every decision node has a fitted policy.
         * checks that each parameterization targets the correct node and has evidence
           matching the node's graph parents.
-        """
 
+        Returns
+        -------
+        bool
+            ``True`` if the checks pass.
+
+        Raises
+        ------
+        ValueError
+            If a node has an invalid number of roles, a required assignment is missing
+            or unfitted, a utility node is not a valid leaf, or parameterization target
+            or evidence does not match the graph.
+        TypeError
+            If an assignment has an invalid type.
+        """
         for node in self.nodes():
             node_roles = self.get_roles_for_node(node)
             if len(node_roles) != 1:
@@ -269,6 +414,17 @@ class CausalInfluenceDiagram(DAG):
             Chance node whose probability model is being assigned.
         parameterization : pgmpy.parameterization.BaseParameter
             Conditional distribution targeting ``node`` with evidence matching its graph parents.
+        Raises
+        ------
+        ValueError
+            If the node is absent, does not have exactly the chance role, or the fitted
+            parameterization targets a different node or has mismatched evidence.
+        TypeError
+            If `parameterization` is not a :class:`pgmpy.parameterization.BaseParameter`.
+
+        Returns
+        -------
+        None
         """
         if not self.has_node(node):
             raise ValueError(f"Chance node {node!r} is not in the diagram.")
@@ -293,6 +449,18 @@ class CausalInfluenceDiagram(DAG):
             Decision node whose policy is being assigned.
         policy : pgmpy.parameterization.BaseParameter
             Conditional distribution or deterministic policy targeting ``node`` with evidence matching its parents.
+
+        Raises
+        ------
+        ValueError
+            If the node is absent, does not have exactly the decision role, or the
+            fitted policy targets a different node or has mismatched evidence.
+        TypeError
+            If `policy` is not a :class:`pgmpy.parameterization.BaseParameter`.
+
+        Returns
+        -------
+        None
         """
         if not self.has_node(node):
             raise ValueError(f"Decision node {node!r} is not in the diagram.")
@@ -315,6 +483,16 @@ class CausalInfluenceDiagram(DAG):
         utility : callable
             Function from parent assignments to utility values.
 
+        Raises
+        ------
+        ValueError
+            If the node is absent or does not have exactly the utility role.
+        TypeError
+            If `utility` is not a callable.
+
+        Returns
+        -------
+        None
         """
 
         if not self.has_node(node):
