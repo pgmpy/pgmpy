@@ -159,6 +159,9 @@ class Adjustment(BaseGraphicalIdentification):
         success: bool
             True if the identification was successful, False otherwise.
         """
+        # Step 0: Drop any adjustment role that the input graph already has.
+        causal_graph = causal_graph.without_role(role="adjustment")
+
         # Step 1: If variant = "minimal", use the algorithm from [1]. Get the
         #         proper backdoor graph and compute the adjustment set.
         if self.variant == "minimal":

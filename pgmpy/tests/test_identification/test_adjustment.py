@@ -115,6 +115,7 @@ def test_validate_overlapping_roles():
         (DAG(ebunch=[("C", "X"), ("C", "M"), ("X", "M"), ("M", "Y")]), ["X"], [{"C"}], [{"C"}]),
         (DAG(ebunch=[("C", "X"), ("C", "M"), ("X", "M"), ("M", "Y")], latents={"C"}), ["X"], [], []),
         (DAG(ebunch=[("Y", "X")]), ["X"], [], []),
+        (DAG(ebunch=[("X", "M"), ("M", "Y")], roles={"adjustment": "M"}), ["X"], [set()], [set()]),
         (DAG(ebunch=[("Z", "X"), ("Z", "Y"), ("X", "Y"), ("Z", "W")]), ["X"], [{"Z"}], [{"Z"}, {"W", "Z"}]),
         # The minimal variant supports a single exposure only
         (DAG(ebunch=[("Z", "X"), ("Z", "Y"), ("X", "Y"), ("X2", "Y")]), ["X", "X2"], None, [{"Z"}]),

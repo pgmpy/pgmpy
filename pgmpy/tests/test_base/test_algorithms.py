@@ -506,8 +506,8 @@ class TestGraphAlgorithmMixin:
     ],
 )
 def test_proper_causal_paths(graph, exposures, proper_causal_path_nodes, possible_descendants, amenable, visible_edges):
-    assert graph.get_proper_causal_path_nodes(exposures=exposures, outcomes=["Y"]) == proper_causal_path_nodes
+    assert graph.get_proper_causal_path_nodes(exposures=exposures, outcomes=iter(["Y"])) == proper_causal_path_nodes
     assert graph.get_possible_descendants(nodes=proper_causal_path_nodes) == possible_descendants
-    assert graph.is_amenable(exposures=exposures, outcomes=["Y"]) is amenable
+    assert graph.is_amenable(exposures=iter(exposures), outcomes=["Y"]) is amenable
     for (u, v), visible in visible_edges.items():
         assert graph.is_visible_edge(u=u, v=v) is visible

@@ -1091,6 +1091,7 @@ class DAG(_GraphRolesMixin, nx.DiGraph):
         - :footcite:t:`vanderzander_2019`
         """
         exposures = set(exposures)
+        outcomes = set(outcomes)
 
         # Step 1: Find the nodes that the exposures reach without entering another exposure.
         visited = set(exposures)
@@ -1104,7 +1105,7 @@ class DAG(_GraphRolesMixin, nx.DiGraph):
         descendants = visited - exposures
 
         # Step 2: Find the nodes that reach the outcomes without leaving an exposure.
-        visited = exposures | set(outcomes)
+        visited = exposures | outcomes
         frontier = list(outcomes)
         while frontier:
             node = frontier.pop()

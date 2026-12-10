@@ -348,10 +348,10 @@ class _GraphAlgorithms:
         self, exposures: Iterable[Hashable], outcomes: Iterable[Hashable]
     ) -> set[Hashable]:
         """
-        Returns the nodes, other than `exposures`, on proper possibly causal paths from `exposures` to `outcomes`.
+        Returns the nodes, other than `exposures`, on proper possibly causal walks from `exposures` to `outcomes`.
 
-        These are the nodes that the exposures reach, and that reach the outcomes, along edges with no arrowhead
-        pointing back toward the exposures, without passing through another exposure.
+        Unlike a path, a walk can repeat nodes, so with undirected or circle edges this can include nodes on no proper
+        possibly causal path. Their possible descendants, and hence the forbidden set, are the same.
 
         Parameters
         ----------
@@ -373,6 +373,7 @@ class _GraphAlgorithms:
         - :footcite:t:`perkovic_2018`
         """
         exposures = set(exposures)
+        outcomes = set(outcomes)
         forward_edge_types = self.SUPPORTED_EDGE_TYPES - {"<-", "<o", "<>"}
         backward_edge_types = self.SUPPORTED_EDGE_TYPES - {"->", "o>", "<>"}
 
@@ -388,7 +389,7 @@ class _GraphAlgorithms:
         descendants = visited - exposures
 
         # Step 2: Find the nodes that reach the outcomes without leaving an exposure.
-        visited = exposures | set(outcomes)
+        visited = exposures | outcomes
         frontier = list(outcomes)
         while frontier:
             node = frontier.pop()
@@ -476,6 +477,7 @@ class _GraphAlgorithms:
         ----------
         - :footcite:t:`perkovic_2018`
         """
+        exposures = set(exposures)
         proper_causal_path_nodes = self.get_proper_causal_path_nodes(exposures=exposures, outcomes=outcomes)
         forward_edge_types = self.SUPPORTED_EDGE_TYPES - {"<-", "<o", "<>"}
         for exposure in exposures:
