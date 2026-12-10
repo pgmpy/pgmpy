@@ -350,8 +350,8 @@ class _GraphAlgorithms:
         """
         Returns the nodes, other than `exposures`, on proper possibly causal paths from `exposures` to `outcomes`.
 
-        These are the nodes that the exposures reach, and that reach the outcomes, along directed (``->``) and
-        undirected (``--``) edges without passing through another exposure.
+        These are the nodes that the exposures reach, and that reach the outcomes, along edges with no arrowhead
+        pointing back toward the exposures, without passing through another exposure.
 
         Parameters
         ----------
@@ -373,8 +373,8 @@ class _GraphAlgorithms:
         - :footcite:t:`perkovic_2018`
         """
         exposures = set(exposures)
-        forward_edge_types = {"->", "--"} & self.SUPPORTED_EDGE_TYPES
-        backward_edge_types = {"<-", "--"} & self.SUPPORTED_EDGE_TYPES
+        forward_edge_types = self.SUPPORTED_EDGE_TYPES - {"<-", "<o", "<>"}
+        backward_edge_types = self.SUPPORTED_EDGE_TYPES - {"->", "o>", "<>"}
 
         # Step 1: Find the nodes that the exposures reach without entering another exposure.
         visited = set(exposures)
@@ -402,10 +402,10 @@ class _GraphAlgorithms:
 
     def is_visible_edge(self, u: Hashable, v: Hashable) -> bool:
         """
-        Whether the directed edge ``u -> v`` is visible.
+        Whether the directed edge ``u -> v`` is visible, ruling out a latent confounder of ``u`` and ``v``.
 
-        Only MAGs have invisible directed edges (see :meth:`pgmpy.base.MAG.is_visible_edge`); here every directed edge
-        is visible.
+        With ``SUPPORTS_INVISIBLE_EDGES`` (MAGs and PAGs), it is visible if a node not adjacent to ``v`` has an edge
+        into ``u``, or a collider path into ``u`` through parents of ``v``. Otherwise every directed edge is visible.
 
         Parameters
         ----------
@@ -414,12 +414,42 @@ class _GraphAlgorithms:
 
         Examples
         --------
-        >>> from pgmpy.base import PDAG
+        >>> from pgmpy.base import MAG, PDAG
+        >>> mag = MAG(edge_list=[("A", "D", "->"), ("B", "C", "->"), ("X", "A", "->")])
+        >>> mag.is_visible_edge(u="A", v="D"), mag.is_visible_edge(u="B", v="C")
+        (True, False)
         >>> pdag = PDAG(edge_list=[("A", "B", "->"), ("B", "C", "--")])
         >>> pdag.is_visible_edge(u="A", v="B"), pdag.is_visible_edge(u="B", v="C")
         (True, False)
+
+        References
+        ----------
+        - :footcite:t:`zhang_2008`
         """
-        return v in self.get_children(nodes=u)
+        if v not in self.get_children(nodes=u):
+            return False
+        if not self.SUPPORTS_INVISIBLE_EDGES:
+            return True
+
+        parents_v = self.get_parents(nodes=v)
+        neighbors_v = self.get_neighbors(node=v)
+
+        # Step 1: Collect u and the parents of v that a bidirected path through parents of v joins to u.
+        collider_nodes = {u}
+        frontier = [u]
+        while frontier:
+            node = frontier.pop()
+            for spouse in self.get_spouses(node=node):
+                if spouse in parents_v and spouse not in collider_nodes:
+                    collider_nodes.add(spouse)
+                    frontier.append(spouse)
+
+        # Step 2: The edge is visible if a node not adjacent to v has an edge into one of them.
+        for node in collider_nodes:
+            for c in self.get_neighbors(node=node, edge_types={"<-", "<>", "<o"} & self.SUPPORTED_EDGE_TYPES):
+                if c not in neighbors_v:
+                    return True
+        return False
 
     def is_amenable(self, exposures: Iterable[Hashable], outcomes: Iterable[Hashable]) -> bool:
         """
@@ -447,7 +477,7 @@ class _GraphAlgorithms:
         - :footcite:t:`perkovic_2018`
         """
         proper_causal_path_nodes = self.get_proper_causal_path_nodes(exposures=exposures, outcomes=outcomes)
-        forward_edge_types = {"->", "--"} & self.SUPPORTED_EDGE_TYPES
+        forward_edge_types = self.SUPPORTED_EDGE_TYPES - {"<-", "<o", "<>"}
         for exposure in exposures:
             for node in self.get_neighbors(node=exposure, edge_types=forward_edge_types):
                 # Step 1: Skip the edges that do not start a proper possibly causal path.

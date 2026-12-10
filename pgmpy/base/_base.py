@@ -153,6 +153,7 @@ class _CoreGraph(nx.MultiGraph, _GraphAlgorithms, _GraphRolesMixin, _GraphPlotti
 
     SUPPORTED_EDGE_TYPES = frozenset(["--", "-o", "o-", "->", "<-", "o>", "<o", "<>", "oo"])
     SUPPORTS_LATENTS = True
+    SUPPORTS_INVISIBLE_EDGES = True
     MARKERS_TO_EDGE_TYPE = {(">", "-"): "<-", ("o", "-"): "o-", (">", "o"): "<o", (">", ">"): "<>"}
 
     def __init__(
@@ -1316,7 +1317,7 @@ class _CoreGraph(nx.MultiGraph, _GraphAlgorithms, _GraphRolesMixin, _GraphPlotti
         """
         Returns the possible descendants of `nodes`, including `nodes`.
 
-        A possible descendant is reachable along directed (``->``) and undirected (``--``) edges.
+        A possible descendant is reachable along edges with no arrowhead at the current node.
 
         Parameters
         ----------
@@ -1331,7 +1332,7 @@ class _CoreGraph(nx.MultiGraph, _GraphAlgorithms, _GraphRolesMixin, _GraphPlotti
         ['A', 'B', 'C']
         """
         nodes = list(nodes) if isinstance(nodes, (list, set, frozenset)) else [nodes]
-        edge_types = {"->", "--"} & self.SUPPORTED_EDGE_TYPES
+        edge_types = self.SUPPORTED_EDGE_TYPES - {"<-", "<o", "<>"}
         possible_descendants = set()
         for node in nodes:
             possible_descendants.update(self.get_reachable_nodes(node=node, edge_types=edge_types))

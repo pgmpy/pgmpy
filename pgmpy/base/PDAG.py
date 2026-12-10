@@ -47,6 +47,7 @@ class PDAG(_CoreGraph):
 
     SUPPORTED_EDGE_TYPES = frozenset(["->", "<-", "--"])
     SUPPORTS_LATENTS = True
+    SUPPORTS_INVISIBLE_EDGES = False
 
     @property
     def directed_edges(self) -> set[tuple]:

@@ -41,6 +41,7 @@ class MAG(_CoreGraph):
 
     SUPPORTED_EDGE_TYPES = frozenset(["->", "<-", "<>", "--"])
     SUPPORTS_LATENTS = False
+    SUPPORTS_INVISIBLE_EDGES = True
 
     def is_maximal(self) -> bool:
         """
@@ -77,56 +78,6 @@ class MAG(_CoreGraph):
         return not any(
             not self.has_edge(u, v) and self.has_inducing_path(u, v, w=nodes) for u, v in combinations(self.nodes(), 2)
         )
-
-    def is_visible_edge(self, u, v):
-        """
-        Whether the directed edge ``u -> v`` is visible in the MAG.
-
-        A directed edge ``u -> v`` is visible if there is a node ``c`` not adjacent to ``v`` such
-        that either ``c *-> u``, or there is a collider path from ``c`` into ``u`` on which every
-        intermediate node is a parent of ``v``.
-
-        Parameters
-        ----------
-        u, v : Hashable
-            The tail and head of the directed edge.
-
-        Returns
-        -------
-        bool
-
-        Examples
-        --------
-        >>> from pgmpy.base import MAG
-        >>> mag = MAG(edge_list=[("A", "D", "->"), ("B", "C", "->"), ("X", "A", "->")])
-        >>> mag.is_visible_edge("A", "D")
-        True
-        >>> mag.is_visible_edge("B", "C")
-        False
-        """
-        if v not in self.get_children(u):
-            return False
-
-        parents_v = self.get_parents(v)
-        neighbors_v = self.get_neighbors(v)
-
-        # Step 1: Collect u and the parents of v that a bidirected path through parents of v joins to u. These are
-        #         the possible last nodes before u on a collider path into u.
-        collider_nodes = {u}
-        frontier = [u]
-        while frontier:
-            node = frontier.pop()
-            for spouse in self.get_spouses(node):
-                if spouse in parents_v and spouse not in collider_nodes:
-                    collider_nodes.add(spouse)
-                    frontier.append(spouse)
-
-        # Step 2: The edge is visible if a node not adjacent to v has an edge into one of them.
-        for node in collider_nodes:
-            for c in self.get_neighbors(node, {"<-", "<>"}):
-                if c not in neighbors_v:
-                    return True
-        return False
 
     def to_dag(self, latent_prefix: str = "U") -> "DAG":
         """
