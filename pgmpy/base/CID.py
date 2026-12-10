@@ -100,18 +100,14 @@ class CausalInfluenceDiagram(DAG):
             return [nodes]
         return list(nodes)
 
-    def _node_roles(self, node: Hashable) -> list[str]:
-        """Get the chance, decision, and utility roles of ``node``."""
-        return [role for role in self._ALLOWED_NODE_ROLES if node in self.get_role(role)]
-
     def add_node(self, node_for_adding: Hashable, role: str | None = None, **attr):
         """Add a node with a role; new nodes default to ``"chance"``."""
         if role is not None and role not in self._ALLOWED_NODE_ROLES:
             raise ValueError(f"role must be one of {list(self._ALLOWED_NODE_ROLES)}, but got {role!r}.")
 
-        previous_roles = self._node_roles(node_for_adding)
+        previous_roles = self.get_roles_for_node(node_for_adding)
         super().add_node(node_for_adding, **attr)
-        current_roles = self._node_roles(node_for_adding)
+        current_roles = self.get_roles_for_node(node_for_adding)
 
         if role is None:
             role = ([r for r in current_roles if r not in previous_roles] or current_roles or ["chance"])[0]
@@ -193,7 +189,7 @@ class CausalInfluenceDiagram(DAG):
         """
 
         for node in self.nodes():
-            node_roles = self._node_roles(node)
+            node_roles = self.get_roles_for_node(node)
             if len(node_roles) != 1:
                 raise ValueError(
                     f"Node {node!r} must have exactly one of the roles {list(self._ALLOWED_NODE_ROLES)}, "
@@ -276,7 +272,7 @@ class CausalInfluenceDiagram(DAG):
         """
         if not self.has_node(node):
             raise ValueError(f"Chance node {node!r} is not in the diagram.")
-        node_roles = self._node_roles(node)
+        node_roles = self.get_roles_for_node(node)
         if node_roles != ["chance"]:
             raise ValueError(
                 f"Cannot assign probabilities to {node!r}: node roles are {node_roles}, expected 'chance'."
@@ -300,7 +296,7 @@ class CausalInfluenceDiagram(DAG):
         """
         if not self.has_node(node):
             raise ValueError(f"Decision node {node!r} is not in the diagram.")
-        node_roles = self._node_roles(node)
+        node_roles = self.get_roles_for_node(node)
         if node_roles != ["decision"]:
             raise ValueError(f"Cannot assign a policy to {node!r}: node roles are {node_roles}, expected 'decision'.")
         self._check_parameterization(node, policy)
@@ -323,7 +319,7 @@ class CausalInfluenceDiagram(DAG):
 
         if not self.has_node(node):
             raise ValueError(f"Utility node {node!r} is not in the diagram.")
-        node_roles = self._node_roles(node)
+        node_roles = self.get_roles_for_node(node)
         if node_roles != ["utility"]:
             raise ValueError(
                 f"Cannot assign a utility function to {node!r}: node roles are {node_roles}, expected 'utility'."
