@@ -14,25 +14,23 @@ from pgmpy.parameterization._base import BaseParameter
 
 class CausalInfluenceDiagram(DAG):
     """A representation class for influence diagrams with chance, decision, and utility nodes.
+
     This class extends :class:`pgmpy.base.DAG`.
 
-    * Nodes represent random variables, decisions, or utility quantities.
-    * A directed edge ``A -> B`` indicates that ``A`` is a parent of ``B``.
-    * The graph must not contain directed cycles.
-    * The parents of a chance or decision node define the evidence available to its
-    probability parameterization or policy.
-    * Nodes are processed in topological order during :meth:`simulate`, so all
-    parent values are available before a node is sampled.
-    * Utility nodes must be leaves. Their parent values are passed to the assigned
-    utility function, but utility nodes are not sampled from a probability
-    distribution.
+    Node types
+    ----------
+    * **Chance nodes** represent uncertain quantities in the model, such as a patient's health
+    state or the outcome of an event. Each chance node is associated with a probability
+    parameterization that specifies its distribution, conditioned on its parent nodes.
 
-    Unlike a plain ``DAG``, this class uses mutually exclusive node roles:
-    ``"chance"``, ``"decision"``, and ``"utility"``. These roles
-    determine which parameterization is required during validation and simulation.
-    Chance nodes have conditional probability parameterizations, decision nodes have policies, and utility nodes have
-    functions of their parents. Nodes added without a role default to ``"chance"``, and assigning one of these roles
-    with :meth:`with_role` replaces the node's previous one.
+    * **Decision nodes** represent choices made by a decision-maker (agent), such as selecting a
+    treatment. Each decision node is associated with a policy that specifies how the choice
+    is made, potentially conditioned on information represented by its parent nodes.
+
+    * **Utility nodes** represent the value or desirability of outcomes. Each utility node is
+    a leaf and is associated with a callable that evaluates its parent-node values and
+    returns a utility for each sample. When multiple utility nodes are present, their
+    returned values can be summed to obtain total utility.
 
     Parameters
     ----------
