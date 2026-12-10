@@ -36,8 +36,7 @@ class XBNReader(BaseReader):
     - :footcite:t:`msr_xmlbn`
     """
 
-    format_name = "xbn"
-    file_extensions = ["xbn"]
+    _tags = {"name": "xbn"}
 
     def __init__(self, path=None, string=None):
         super().__init__(path=path, string=string)
@@ -273,10 +272,11 @@ class XBNWriter(BaseWriter):
     >>> writer = XBNWriter(asia)
     """
 
-    format_name = "xbn"
-    file_extensions = ["xbn"]
-    supported_models = (DiscreteBayesianNetwork,)
-    stores_parameters = True
+    _tags = {
+        "name": "xbn",
+        "supported_graph_types": [DiscreteBayesianNetwork],
+        "capability:parameters": True,
+    }
 
     def __init__(self, model, encoding="utf-8", prettyprint=True):
         super().__init__(model)

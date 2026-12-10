@@ -7,13 +7,14 @@ import numpy as np
 from networkx.algorithms.components import connected_components
 
 from pgmpy.base import UndirectedGraph
+from pgmpy.base._file_io import _FileIOMixin
 from pgmpy.factors import factor_product
 from pgmpy.factors.discrete import DiscreteFactor
 from pgmpy.independencies import Independencies
 from pgmpy.utils import compat_fns
 
 
-class DiscreteMarkovNetwork(UndirectedGraph):
+class DiscreteMarkovNetwork(_FileIOMixin, UndirectedGraph):
     """
     Base class for Markov Model.
 

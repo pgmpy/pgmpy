@@ -39,8 +39,7 @@ class LavaanReader(BaseReader):
     {'L'}
     """
 
-    format_name = "lavaan"
-    file_extensions = []
+    _tags = {"name": "lavaan"}
 
     def __init__(self, path=None, string=None, model_class: type = DAG):
         super().__init__(path=path, string=string)
@@ -125,10 +124,12 @@ class LavaanWriter(BaseWriter):
     lavaan syntax: http://lavaan.ugent.be/tutorial/syntax1.html
     """
 
-    format_name = "lavaan"
-    file_extensions = []
-    supported_models = (DAG, SEMGraph)
-    stores_parameters = False
+    _tags = {
+        "name": "lavaan",
+        "supported_graph_types": [DAG, SEMGraph],
+        "capability:parameters": False,
+        "default_for": SEMGraph,
+    }
 
     def __str__(self) -> str:
         # Step 1: Get the graph and the residual correlations of the DAG or SEM.

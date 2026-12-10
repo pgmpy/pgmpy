@@ -32,8 +32,7 @@ class LGBNJSONReader(BaseReader):
     LinearGaussianBayesianNetwork with 46 nodes and 70 edges
     """
 
-    format_name = "json"
-    file_extensions = ["json"]
+    _tags = {"name": "json"}
 
     def __init__(self, path=None, string=None):
         super().__init__(path=path, string=string)
@@ -99,10 +98,12 @@ class LGBNJSONWriter(BaseWriter):
     >>> writer.write("ecoli70.json")
     """
 
-    format_name = "json"
-    file_extensions = ["json"]
-    supported_models = (LinearGaussianBayesianNetwork,)
-    stores_parameters = True
+    _tags = {
+        "name": "json",
+        "supported_graph_types": [LinearGaussianBayesianNetwork],
+        "capability:parameters": True,
+        "default_for": LinearGaussianBayesianNetwork,
+    }
 
     def __str__(self):
         """

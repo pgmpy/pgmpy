@@ -5,9 +5,9 @@
    :description: Read and write pgmpy models with the save and load methods and the readwrite classes.
 ```
 
-pgmpy can read and write models in several standard Bayesian network file formats. Use these
-formats to exchange models with tools such as GeNIe and Hugin, and to save fitted models to
-disk.
+pgmpy can read and write models in several standard Bayesian network file formats, and graphs
+in the dagitty and lavaan syntax. Use these formats to exchange models with tools such as GeNIe,
+Hugin, dagitty, and lavaan, and to save fitted models to disk.
 
 ## At a Glance
 
@@ -28,7 +28,7 @@ Use the `save(...)` and `load(...)` methods of the model for most tasks.
 :link-type: url
 :class-card: sd-card-hover
 
-BIF, NET, XMLBIF, XDSL, XBN, UAI, and JSON.
+BIF, NET, XMLBIF, XDSL, XBN, UAI, JSON, dagitty, and lavaan.
 :::
 
 :::{grid-item-card} Reader/Writer Classes
@@ -57,17 +57,23 @@ print(loaded)
 
 ## Supported Formats
 
-The `save` and `load` methods support these formats. `pgmpy.readwrite.FORMATS` contains
-the same list:
+The `save` and `load` methods support these formats:
 
 - `DiscreteBayesianNetwork`: BIF (default), NET, XMLBIF, XDSL, XBN, and UAI.
 - `LinearGaussianBayesianNetwork`: bnlearn-compatible JSON (default).
+- `DiscreteMarkovNetwork`: UAI (default).
+- `DAG`: dagitty (default) and lavaan. These formats store only the graph, so a Bayesian
+  network saved in them loses its CPDs.
+- `SEM`: lavaan (default).
 
 pgmpy selects the format in this order:
 
 1. The `filetype` argument, if you give it.
-2. The file extension.
+2. The file extension, if it is the name of a format, such as `.bif` or `.xmlbif`.
 3. The default format of the model.
+
+The tags of the writer classes list the models that each format supports
+(see {doc}`Tags <../api/tags>`).
 
 pgmpy gives all other keyword arguments to the reader or writer class of the format:
 

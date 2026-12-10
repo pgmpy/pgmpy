@@ -8,9 +8,11 @@ from typing import Any
 def _format_tag_type(tag_type: str | tuple) -> str:
     if isinstance(tag_type, str):
         return f"``{tag_type}``"
-    # Class-valued choices are graph classes, which are documented under pgmpy.base.
+    # Class-valued choices are graph and model classes, documented under their package, e.g. pgmpy.models.
     choices = ", ".join(
-        f":class:`~pgmpy.base.{choice.__name__}`" if isinstance(choice, type) else f"``{choice!r}``"
+        f":class:`~{choice.__module__.rsplit('.', 1)[0]}.{choice.__name__}`"
+        if isinstance(choice, type)
+        else f"``{choice!r}``"
         for choice in tag_type[1]
     )
     return f"one of {choices}" if tag_type[0] == "str" else f"list with elements from {choices}"

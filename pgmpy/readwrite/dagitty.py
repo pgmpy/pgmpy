@@ -42,8 +42,7 @@ class DagittyReader(BaseReader):
     'LinearGaussianBayesianNetwork'
     """
 
-    format_name = "dagitty"
-    file_extensions = []
+    _tags = {"name": "dagitty"}
 
     def __init__(self, path=None, string=None):
         super().__init__(path=path, string=string)
@@ -214,10 +213,12 @@ class DagittyWriter(BaseWriter):
     dagitty syntax: https://cran.r-project.org/web/packages/dagitty/dagitty.pdf
     """
 
-    format_name = "dagitty"
-    file_extensions = []
-    supported_models = (DAG,)
-    stores_parameters = False
+    _tags = {
+        "name": "dagitty",
+        "supported_graph_types": [DAG],
+        "capability:parameters": False,
+        "default_for": DAG,
+    }
 
     def __str__(self) -> str:
         # Step 1: Name each node, quoting the names that dagitty can't read unquoted.
