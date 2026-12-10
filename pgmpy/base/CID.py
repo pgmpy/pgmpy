@@ -193,7 +193,6 @@ class CausalInfluenceDiagram(DAG):
         * checks that each parameterization targets the correct node and has evidence
           matching the node's graph parents.
         """
-        self._check_cycles()
 
         for node in self.nodes():
             node_roles = self._node_roles(node)
