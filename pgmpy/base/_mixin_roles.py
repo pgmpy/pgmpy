@@ -54,6 +54,16 @@ class _GraphRolesMixin:
                 r_dict[role].append(n)
         return r_dict
 
+    def get_roles_for_node(self, node: Hashable) -> list[str]:
+        """Get the roles of a specific node.
+
+        Returns
+        -------
+        List of str
+            The roles of the specified node.
+        """
+        return [role for role in self._ALLOWED_NODE_ROLES if node in self.get_role(role)]
+
     def has_role(self, role: str) -> bool:
         """Check if a role is defined and non-empty.
 
