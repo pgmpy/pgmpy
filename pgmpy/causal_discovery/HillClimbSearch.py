@@ -71,7 +71,7 @@ class HillClimbSearch(_ScoreMixin, BaseCausalDiscovery):
         The type of graph to return. Options are:
 
         - 'dag': Returns a directed acyclic graph (DAG).
-        - 'pdag': Returns a partially directed acyclic graph (PDAG) where edges that
+        - 'pdag' or 'cpdag': Returns a partially directed acyclic graph (PDAG) where edges that
           could not be oriented are left undirected.
 
     epsilon : float, default=1e-4
@@ -267,8 +267,9 @@ class HillClimbSearch(_ScoreMixin, BaseCausalDiscovery):
         # Step 3: Store results
         if self.return_type.lower() == "dag":
             self.causal_graph_ = current_model
-        elif self.return_type.lower() == "pdag":
-            self.causal_graph_ = current_model.to_pdag()
+        elif self.return_type.lower() in ("pdag", "cpdag"):
+            # Without expert knowledge, the CPDAG needs no further orientation.
+            self.causal_graph_ = current_model.to_pdag(None if self.expert_knowledge is None else expert_knowledge)
         else:
             raise ValueError(f"return_type must be one of: dag, pdag, or cpdag. Got: {self.return_type}")
 
