@@ -225,10 +225,12 @@ class PowerDivergence(BaseCITest):
             return terms
         # Log-likelihood: 2 * O * log(O / E).
         if lam == 0.0:
-            return 2.0 * (special.xlogy(observed, observed) - special.xlogy(observed, expected))
+            terms = 2.0 * (special.xlogy(observed, observed) - special.xlogy(observed, expected))
+            return np.where(safe, terms, 0.0)
         # Modified log-likelihood: 2 * E * log(E / O).
         if lam == -1.0:
-            return 2.0 * (special.xlogy(expected, expected) - special.xlogy(expected, observed))
+            terms = 2.0 * (special.xlogy(expected, expected) - special.xlogy(expected, observed))
+            return np.where(safe, terms, 0.0)
 
         # General Cressie-Read on E > 0 cells; zero elsewhere.
         with np.errstate(divide="ignore", invalid="ignore"):
