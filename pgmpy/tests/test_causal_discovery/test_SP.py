@@ -25,7 +25,7 @@ def test_sp_compatibility(estimator, check):
 @pytest.fixture
 def cancer_data():
     model = load_model("bnlearn/cancer")
-    return model.simulate(n_samples=1000, rng=42)
+    return model.simulate(n_samples=1000, rng=42).sort_index(axis=1)
 
 
 class TestSP:
