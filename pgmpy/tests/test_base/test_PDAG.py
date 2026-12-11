@@ -251,12 +251,15 @@ class TestPDAG:
         pdag = PDAG(
             edge_list=[("A", "B", "->"), ("C", "B", "->"), ("C", "D", "--"), ("D", "A", "--")],
             latents=["A"],
+            roles={"exposures": "C", "outcomes": "B"},
         )
         dag = pdag.to_dag()
         assert ("A", "B") in dag.edges()
         assert ("C", "B") in dag.edges()
         assert not ((("A", "D") in dag.edges()) and (("C", "D") in dag.edges()))
         assert dag.latents == {"A"}
+        assert dag.get_role("exposures") == ["C"]
+        assert dag.get_role("outcomes") == ["B"]
         assert len(dag.edges()) == 4
 
         # PDAG no: 2  No possibility of creation of v-structure.

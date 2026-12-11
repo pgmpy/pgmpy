@@ -277,8 +277,9 @@ class TestDAGCreation:
         dag1 = DAG([("A", "B"), ("B", "C")])
         assert dag1.minimal_dseparator(start="A", end="C") == {"B"}
 
+        # {C, E} is also a minimal d-separator.
         dag2 = DAG([("A", "B"), ("B", "C"), ("C", "D"), ("A", "E"), ("E", "D")])
-        assert dag2.minimal_dseparator(start="A", end="D") == {"C", "E"}
+        assert dag2.minimal_dseparator(start="A", end="D") == {"B", "E"}
 
         dag3 = DAG([("B", "A"), ("B", "C"), ("A", "D"), ("D", "C"), ("A", "E"), ("C", "E")])
         assert dag3.minimal_dseparator(start="A", end="C") == {"B", "D"}
@@ -299,6 +300,14 @@ class TestDAGCreation:
 
         dag_lat5 = DAG([("A", "B"), ("B", "C"), ("A", "D"), ("D", "E"), ("E", "C")], latents={"E"})
         assert dag_lat5.minimal_dseparator(start="A", end="C") == {"B", "D"}
+
+        # Conditioning on the collider B opens A -> B <- D <- L -> C, which only the child D of the latent L blocks.
+        dag_lat6 = DAG([("A", "B"), ("B", "C"), ("D", "B"), ("L", "D"), ("L", "C")], latents={"L"})
+        assert dag_lat6.minimal_dseparator(start="A", end="C") == {"B", "D"}
+
+        # Excluded nodes
+        assert dag2.minimal_dseparator(start="A", end="D", exclude={"C"}) == {"B", "E"}
+        assert dag2.minimal_dseparator(start="A", end="D", exclude={"B", "C"}) is None
 
     def test_copy(self):
         model = load_model("dagitty/m_bias")
