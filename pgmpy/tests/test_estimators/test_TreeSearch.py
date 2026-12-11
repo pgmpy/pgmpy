@@ -222,9 +222,8 @@ def test_estimate_chow_liu_auto_root_node(data12):
     root_node = data12.columns[maxw_idx[0]]
 
     dag = est.estimate(estimator_type="chow-liu", show_progress=False)
-    nodes = list(dag.nodes())
-    assert nodes[0] == root_node
-    assert nodes == ["D", "A", "C", "B", "E"]
+    assert list(dag.get_parents(root_node)) == []
+    assert sorted(dag.edges()) == [("C", "E"), ("D", "A"), ("D", "B"), ("D", "C")]
 
 
 def test_estimate_tan_auto_class_node(data22):
@@ -239,10 +238,9 @@ def test_estimate_tan_auto_class_node(data22):
     class_node = data22.columns[maxw_idx[1]]
 
     dag = est.estimate(estimator_type="tan", class_node=class_node, show_progress=False)
-    nodes = list(dag.nodes())
-    assert nodes[0] == root_node
-    assert nodes[-1] == class_node
-    assert sorted(nodes) == sorted(["C", "R", "A", "D", "E", "B"])
+    assert set(dag.get_parents(root_node)) == {class_node}
+    assert list(dag.get_parents(class_node)) == []
+    assert sorted(dag.nodes()) == sorted(["C", "R", "A", "D", "E", "B"])
 
 
 def test_tan_real_dataset(alarm_df):

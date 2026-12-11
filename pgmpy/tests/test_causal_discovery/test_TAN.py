@@ -175,11 +175,10 @@ def test_tan_auto_class_node(data22):
         show_progress=False,
     ).fit(data22)
     dag = est.causal_graph_
-    nodes = list(dag.nodes())
 
-    assert nodes[0] == root_node
-    assert nodes[-1] == class_node
-    assert sorted(nodes) == sorted(["C", "R", "A", "D", "E", "B"])
+    assert set(dag.get_parents(root_node)) == {class_node}
+    assert list(dag.get_parents(class_node)) == []
+    assert sorted(dag.nodes()) == sorted(["C", "R", "A", "D", "E", "B"])
 
 
 def test_get_conditional_weights_custom_callable(data22):

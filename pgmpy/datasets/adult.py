@@ -14,7 +14,7 @@ class Adult(BaseDataset):
         "n_samples": 32561,
         "has_ground_truth": False,
         "has_expert_knowledge": True,
-        "has_missing_data": False,
+        "has_missing_data": True,
         "has_index_col": False,
         "is_simulated": False,
         "is_interventional": False,
@@ -29,6 +29,7 @@ class Adult(BaseDataset):
     data_url = "data/adult.data.mixed.maximum.50.json.txt"
     ground_truth_url = None
     expert_knowledge_url = "ground.truth/adult.knowledge.txt"
+    missing_values_marker = "*"
 
     categorical_variables = [
         "workclass",
@@ -55,8 +56,8 @@ class Adult(BaseDataset):
             "Assoc-acdm",
             "Bachelors",
             "Masters",
-            "Doctorate",
             "Prof-school",
+            "Doctorate",
         ],
         "Income": ["<=50K", ">50K"],
     }

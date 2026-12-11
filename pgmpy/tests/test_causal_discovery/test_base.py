@@ -70,6 +70,18 @@ def test_fit_rejects_incompatible_data_types():
     assert set(R2Sort().fit(booleans).causal_graph_.nodes()) == {"A", "B"}
 
 
+def test_fit_orders_graph_by_columns():
+    rng = np.random.default_rng(0)
+    data = pd.DataFrame({"e": rng.normal(size=500), "c": rng.normal(size=500)})
+    data["a"] = data["e"] + data["c"] + rng.normal(size=500)
+    data["d"] = data["a"] + rng.normal(size=500)
+    data["b"] = data["a"] + rng.normal(size=500)
+
+    graph = PC(ci_test="pearsonr", show_progress=False).fit(data).causal_graph_
+    assert list(graph.nodes()) == ["e", "c", "a", "d", "b"]
+    assert graph.get_edges() == [("e", "a", "->"), ("c", "a", "->"), ("a", "d", "->"), ("a", "b", "->")]
+
+
 def test_estimators_use_identity_equality_and_hash():
     pc = PC()
     assert pc == pc
@@ -108,11 +120,15 @@ def test_fit_narrows_union_tags_to_component():
     class MinimalPC(PC):
         def _fit(self, X, independencies=None):
             self.ci_test_ = get_ci_test(test=self.ci_test, data=X)
+            self.causal_graph_ = DAG()
+            self.causal_graph_.add_nodes_from(X.columns)
             return self
 
     class MinimalGES(GES):
         def _fit(self, X):
             self.scoring_method_ = get_scoring_method(self.scoring_method, X)
+            self.causal_graph_ = DAG()
+            self.causal_graph_.add_nodes_from(X.columns)
             return self
 
     assert MinimalPC(ci_test="pearsonr").fit(data).get_tag("assumption:linearity") is True

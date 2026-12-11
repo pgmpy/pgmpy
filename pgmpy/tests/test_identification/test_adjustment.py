@@ -117,8 +117,19 @@ def test_validate_overlapping_roles():
         (DAG(ebunch=[("Y", "X")]), ["X"], [], []),
         (DAG(ebunch=[("X", "M"), ("M", "Y")], roles={"adjustment": "M"}), ["X"], [set()], [set()]),
         (DAG(ebunch=[("Z", "X"), ("Z", "Y"), ("X", "Y"), ("Z", "W")]), ["X"], [{"Z"}], [{"Z"}, {"W", "Z"}]),
-        # The minimal variant supports a single exposure only
-        (DAG(ebunch=[("Z", "X"), ("Z", "Y"), ("X", "Y"), ("X2", "Y")]), ["X", "X2"], None, [{"Z"}]),
+        (DAG(ebunch=[("Z", "X"), ("Z", "Y"), ("X", "Y"), ("X2", "Y")]), ["X", "X2"], [{"Z"}], [{"Z"}]),
+        (
+            DAG(ebunch=[("W", "Z1"), ("Z1", "X"), ("Z1", "Y"), ("Z2", "X2"), ("Z2", "Y"), ("X", "X2"), ("X2", "Y")]),
+            ["X", "X2"],
+            [{"Z1", "Z2"}],
+            [{"Z1", "Z2"}, {"W", "Z1", "Z2"}],
+        ),
+        (
+            DAG(ebunch=[("X", "M"), ("M", "X2"), ("U", "M"), ("U", "Y"), ("X2", "Y")], latents={"U"}),
+            ["X", "X2"],
+            [],
+            [],
+        ),
         # Games 1 to 6 from The Book of Why
         (DAG(ebunch=[("X", "A"), ("A", "Y"), ("A", "B")]), ["X"], [set()], [set()]),
         (

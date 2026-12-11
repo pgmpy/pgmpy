@@ -62,7 +62,7 @@ def test_shd_unequal_graphs(shd_scorer):
     dag1 = DAG([(1, 2), (1, 3), (3, 2), (3, 4)])
     dag2 = DAG([(1, 2), (1, 3), (3, 2), (3, 5)])
 
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match=r"Only in `true_causal_graph`: \[4\]. Only in `est_causal_graph`: \[5\]."):
         shd_scorer(dag1, dag2)
 
 

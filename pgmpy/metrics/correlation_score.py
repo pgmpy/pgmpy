@@ -3,7 +3,7 @@ from itertools import combinations
 import pandas as pd
 from sklearn.metrics import f1_score
 
-from pgmpy.base import DAG
+from pgmpy.base import DAG, PDAG
 from pgmpy.ci_tests import get_ci_test
 from pgmpy.metrics import BaseUnsupervisedMetric
 
@@ -13,7 +13,7 @@ class CorrelationScore(BaseUnsupervisedMetric):
     Score to compute how well the model structure represents the correlations
     in the data. The model doesn't need to be parameterized for this score.
 
-    A Bayesian Network or DAG has d-connection property which can be used to
+    A Bayesian Network, DAG or CPDAG has d-connection property which can be used to
     determine which variables are correlated according to the model. This
     function uses this d-connection/d-separation property to compare the model
     with variable correlations in a given dataset. For every pair of variables
@@ -82,7 +82,7 @@ class CorrelationScore(BaseUnsupervisedMetric):
     _tags = {
         "name": "correlation_score",
         "default_for": "unsupervised",
-        "supported_graph_types": [DAG],
+        "supported_graph_types": [DAG, PDAG],
         "output_type": "scalar",
         "lower_is_better": False,
     }

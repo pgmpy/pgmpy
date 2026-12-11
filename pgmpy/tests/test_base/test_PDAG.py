@@ -1,6 +1,9 @@
+from itertools import combinations
+
 import pytest
 
 from pgmpy.base import DAG, PDAG
+from pgmpy.example_models import load_model
 
 
 class TestPDAG:
@@ -116,6 +119,17 @@ class TestPDAG:
         assert pdag.has_semidirected_path("D", "A") is False
         assert pdag.has_semidirected_path("A", "D", blocked_nodes={"C"}) is False
         assert pdag.has_semidirected_path("A", "B", ignore_direct_edge=True) is False
+
+    def test_is_dconnected(self):
+        dag = load_model("bnlearn/asia")
+        cpdag = dag.to_pdag()
+        assert cpdag.undirected_edges
+        for start, end in combinations(dag.nodes(), 2):
+            for observed in [[], ["either"], ["lung", "bronc"], ["smoke", "dysp"]]:
+                if start in observed or end in observed:
+                    continue
+                expected = dag.is_dconnected(start=start, end=end, observed=observed)
+                assert cpdag.is_dconnected(start=start, end=end, observed=observed) == expected
 
     def test_acyclic(self):
         ebunch = [("A", "B", "->"), ("B", "C", "--")]

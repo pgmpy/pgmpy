@@ -168,10 +168,9 @@ def test_chow_liu_auto_root_node(data12):
 
     est = ChowLiu(show_progress=False).fit(data12)
     dag = est.causal_graph_
-    nodes = list(dag.nodes())
 
-    assert nodes[0] == root_node
-    assert nodes == ["D", "A", "C", "B", "E"]
+    assert list(dag.get_parents(root_node)) == []
+    assert sorted(dag.edges()) == [("C", "E"), ("D", "A"), ("D", "B"), ("D", "C")]
 
 
 def test_get_weights_custom_callable(data13):

@@ -714,18 +714,22 @@ class DAG(_FileIOMixin, _GraphRolesMixin, nx.DiGraph):
             return False
 
     def minimal_dseparator(
-        self, start: Hashable, end: Hashable, include_latents=False, exclude: Iterable[Hashable] = ()
+        self,
+        start: Hashable | Iterable[Hashable],
+        end: Hashable | Iterable[Hashable],
+        include_latents=False,
+        exclude: Iterable[Hashable] = (),
     ) -> set[Hashable] | None:
         """
         Finds the minimal d-separating set for `start` and `end`.
 
         Parameters
         ----------
-        start: node
-            The first node.
+        start: node, or list or set of nodes
+            The first node or nodes.
 
-        end: node
-            The second node.
+        end: node, or list or set of nodes
+            The second node or nodes.
 
         include_latents: boolean (default: False)
             If true, latent variables are consider for minimal d-seperator.
@@ -746,33 +750,38 @@ class DAG(_FileIOMixin, _GraphRolesMixin, nx.DiGraph):
         {'B'}
         >>> dag.minimal_dseparator(start="A", end="C", exclude={"B"}) is None
         True
+        >>> sorted(DAG([("A", "B"), ("B", "C"), ("D", "E"), ("E", "C")]).minimal_dseparator(start=["A", "D"], end="C"))
+        ['B', 'E']
 
         References
         ----------
         - :footcite:t:`vanderzander_2019`
         - :footcite:t:`vanderzander_2020`
         """
-        if (end in self.neighbors(start)) or (start in self.neighbors(end)):
-            raise ValueError("No possible separators because start and end are adjacent")
-        ancestors = self.get_ancestors([start, end])
+        starts = set(start) if isinstance(start, (list, set, frozenset)) else {start}
+        ends = set(end) if isinstance(end, (list, set, frozenset)) else {end}
+        for node in starts:
+            if ends & (set(self.successors(node)) | set(self.predecessors(node))):
+                raise ValueError("No possible separators because start and end are adjacent")
+        ancestors = self.get_ancestors(list(starts | ends))
         excluded = set(exclude) if include_latents else set(exclude) | set(self.latents)
 
         # The ancestors that are not excluded d-separate `start` and `end` whenever any set without the excluded nodes
         # does. Keep the ones reachable from `start`; if `end` is reachable too, no d-separator is possible.
-        separator = ancestors - excluded - {start, end}
-        reachable = self._get_moral_reachable(start, ancestors, separator)
-        if end in reachable:
+        separator = ancestors - excluded - starts - ends
+        reachable = self._get_moral_reachable(starts, ancestors, separator)
+        if reachable & ends:
             return None
         separator &= reachable
 
         # Of these, keep the ones also reachable from `end`.
-        return separator & self._get_moral_reachable(end, ancestors, separator)
+        return separator & self._get_moral_reachable(ends, ancestors, separator)
 
     def _get_moral_reachable(
-        self, start: Hashable, ancestors: set[Hashable], separator: set[Hashable]
+        self, starts: set[Hashable], ancestors: set[Hashable], separator: set[Hashable]
     ) -> set[Hashable]:
         """
-        Returns the nodes reachable from `start` in the moral graph of the subgraph on `ancestors`, along paths whose
+        Returns the nodes reachable from `starts` in the moral graph of the subgraph on `ancestors`, along paths whose
         intermediate nodes are not in `separator`.
 
         Implements REACHABLE from van der Zander and Liśkiewicz (2020), which walks the DAG itself instead of building
@@ -780,8 +789,10 @@ class DAG(_FileIOMixin, _GraphRolesMixin, nx.DiGraph):
         """
         # A state is a node and whether it was entered from one of its parents. A node in `separator` blocks the path,
         # except that entering it from a parent leads on to its other parents, i.e. along the moral edges between them.
-        visited = {(start, False)}
-        to_visit = [(start, False)]
+        visited = set()
+        for node in starts:
+            visited.add((node, False))
+        to_visit = list(visited)
         while to_visit:
             node, from_parent = to_visit.pop()
             if node in separator:
