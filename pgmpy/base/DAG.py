@@ -672,7 +672,6 @@ class DAG(_FileIOMixin, _GraphRolesMixin, nx.DiGraph):
         start: Hashable,
         end: Hashable,
         observed: Sequence[Hashable] | None = None,
-        include_latents=False,
     ):
         """
         Returns True if there is an active trail (i.e. d-connection) between
@@ -686,9 +685,6 @@ class DAG(_FileIOMixin, _GraphRolesMixin, nx.DiGraph):
         observed : list, array-like (optional)
             If given the active trail would be computed assuming these nodes to
             be observed.
-
-        include_latents: boolean (default: False)
-            If true, latent variables are return as part of the active trail.
 
         Examples
         --------
@@ -708,7 +704,7 @@ class DAG(_FileIOMixin, _GraphRolesMixin, nx.DiGraph):
         >>> student.is_dconnected("grades", "sat")
         True
         """
-        if end in self.active_trail_nodes(variables=start, observed=observed, include_latents=include_latents)[start]:
+        if end in self.active_trail_nodes(variables=start, observed=observed, include_latents=True)[start]:
             return True
         else:
             return False

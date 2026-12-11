@@ -701,6 +701,7 @@ class TestBayesianNetworkCPD:
         assert self.G.is_dconnected("s", "l")
         assert self.G.is_dconnected("d", "s", observed="g")
         assert not self.G.is_dconnected("s", "l", observed="g")
+        assert self.G_latent.is_dconnected("l", "d")
 
     def test_is_dconnected_args(self):
         assert not self.G.is_dconnected("s", "l", "i")
