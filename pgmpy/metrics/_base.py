@@ -49,11 +49,10 @@ class BaseSupervisedMetric(BaseObject):
             )
 
         if not set(true_causal_graph.nodes()) == set(est_causal_graph.nodes()):
-            only_true = sorted(set(true_causal_graph.nodes()) - set(est_causal_graph.nodes()), key=str)
-            only_est = sorted(set(est_causal_graph.nodes()) - set(true_causal_graph.nodes()), key=str)
+            differing = sorted(set(true_causal_graph.nodes()) ^ set(est_causal_graph.nodes()), key=str)
             raise ValueError(
-                "The `true_causal_graph` and `est_causal_graph` must be on the same nodes. Only in "
-                f"`true_causal_graph`: {only_true}. Only in `est_causal_graph`: {only_est}."
+                "The `true_causal_graph` and `est_causal_graph` must be on the same nodes. "
+                f"Differing nodes: {differing}."
             )
 
         return self._evaluate(

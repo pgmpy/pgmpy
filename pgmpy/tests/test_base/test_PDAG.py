@@ -1,4 +1,4 @@
-from itertools import combinations
+from itertools import product
 
 import pytest
 
@@ -124,10 +124,8 @@ class TestPDAG:
         dag = load_model("bnlearn/asia")
         cpdag = dag.to_pdag()
         assert cpdag.undirected_edges
-        for start, end in combinations(dag.nodes(), 2):
+        for start, end in product(dag.nodes(), repeat=2):
             for observed in [[], ["either"], ["lung", "bronc"], ["smoke", "dysp"]]:
-                if start in observed or end in observed:
-                    continue
                 expected = dag.is_dconnected(start=start, end=end, observed=observed)
                 assert cpdag.is_dconnected(start=start, end=end, observed=observed) == expected
 

@@ -10,7 +10,7 @@ from pgmpy.metrics import CorrelationScore
 @pytest.fixture
 def model_and_data():
     alarm_model = load_model("bnlearn/alarm")
-    alarm_data = alarm_model.simulate(int(1e4), show_progress=False)
+    alarm_data = alarm_model.simulate(int(1e4), rng=42, show_progress=False)
 
     return alarm_model, alarm_data
 

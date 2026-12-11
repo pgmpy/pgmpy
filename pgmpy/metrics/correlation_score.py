@@ -10,23 +10,12 @@ from pgmpy.metrics import BaseUnsupervisedMetric
 
 class CorrelationScore(BaseUnsupervisedMetric):
     """
-    Score to compute how well the model structure represents the correlations
-    in the data. The model doesn't need to be parameterized for this score.
+    Scores how well the d-connections in a graph match the correlations in the data.
 
-    A Bayesian Network, DAG or CPDAG has d-connection property which can be used to
-    determine which variables are correlated according to the model. This
-    function uses this d-connection/d-separation property to compare the model
-    with variable correlations in a given dataset. For every pair of variables
-    in the dataset, a correlation test (specified by `ci_test` argument) is done.
-    We say that any two variables are correlated if the test's p-value <
-    significance_level. The same pair of variables are then tested whether they
-    are d-connected in the network structure or not. Finally, a metric specified
-    by `score` is computed by using correlation in the data (True for correlated) as
-    the true values and d-connection in the graph (True for d-connected) as the
-    predicted values.
-
-    With the default F1 score, correlation/d-connection is the positive class: a
-    pair that is correlated in the data must be d-connected in the graph.
+    For every pair of variables, `ci_test` tests for correlation (p-value < `significance_level`) and the graph is
+    checked for d-connection. `score` compares the two, with correlation as the true values and d-connection as the
+    predicted values: with the default F1 score, correlated pairs should be d-connected. The graph can be a DAG,
+    Bayesian network or CPDAG, and needs no parameters.
 
     Parameters
     ----------

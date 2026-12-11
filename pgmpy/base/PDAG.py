@@ -144,7 +144,13 @@ class PDAG(_CoreGraph):
         observed = set() if observed is None else set(observed)
         observed_ancestors = self.get_ancestors(list(observed))
 
-        # Step 1: Start from every edge out of `start`. A state (a, w) is a path that ends with the edge a - w.
+        # Step 1: An observed node is d-connected to no node, and an unobserved node is d-connected to itself.
+        if start in observed or end in observed:
+            return False
+        if start == end:
+            return True
+
+        # Step 2: Start from every edge out of `start`. A state (a, w) is a path that ends with the edge a - w.
         visited = set()
         to_visit = []
         for neighbor in self.get_neighbors(start):
@@ -153,7 +159,7 @@ class PDAG(_CoreGraph):
             visited.add((start, neighbor))
             to_visit.append((start, neighbor))
 
-        # Step 2: Extend a path a - w with an edge w - b if w is a collider with a descendant in `observed`, or a
+        # Step 3: Extend a path a - w with an edge w - b if w is a collider with a descendant in `observed`, or a
         #         definite non-collider not in `observed`.
         while to_visit:
             a, w = to_visit.pop()

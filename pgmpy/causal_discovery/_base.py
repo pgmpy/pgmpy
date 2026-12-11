@@ -116,13 +116,8 @@ class BaseCausalDiscovery(BaseEstimator, BaseObject):
         any causal discovery algorithm inheriting from `BaseCausalDiscovery`. Additional keyword arguments are passed to
         `_fit`.
 
-        After fitting, the nodes of `causal_graph_` follow the column order of `X` and its edges are added in sorted
-        order, so the graph does not depend on Python's hash seed.
-
-        The tags are updated to the objects used for fitting. A wrapped causal discovery estimator, stored by `_fit` as
-        `estimator_`, determines every tag except `name`. A CI test (`ci_test_`), a structure or bivariate score
-        (`scoring_method_`), or a pairwise estimator (`pairwise_estimator_`) narrows `data_types` and the
-        `assumption:*` tags.
+        After fitting, a wrapped estimator (`estimator_`) sets every tag except `name`, and a CI test, score or pairwise
+        estimator narrows `data_types` and the `assumption:*` tags.
         """
         # Step 1: Run checks on the dataset.
         X = self._check_fit_data(X)
@@ -130,19 +125,7 @@ class BaseCausalDiscovery(BaseEstimator, BaseObject):
         # Step 2: Run the fitting algorithm.
         result = self._fit(X, **fit_params)
 
-        # Step 3: Rebuild the graph with the nodes in column order and the edges sorted by it.
-        position = {column: i for i, column in enumerate(X.columns)}
-        graph = self.causal_graph_
-        edges = graph.edges() if isinstance(graph, DAG) else graph.get_edges(data=True)
-        self.causal_graph_ = type(graph)()
-        self.causal_graph_.add_nodes_from(sorted(graph.nodes(), key=position.get))
-        self.causal_graph_.add_edges_from(
-            sorted(edges, key=lambda edge: (sorted([position[edge[0]], position[edge[1]]]), edge[2:]))
-        )
-        for role, variables in graph.get_role_dict().items():
-            self.causal_graph_.with_role(role=role, variables=variables, inplace=True)
-
-        # Step 4: Take over the tags of a wrapped causal discovery estimator.
+        # Step 3: Take over the tags of a wrapped causal discovery estimator.
         estimator = getattr(self, "estimator_", None)
         if estimator is not None:
             tags = type(self).get_class_tags()
@@ -151,7 +134,7 @@ class BaseCausalDiscovery(BaseEstimator, BaseObject):
             )
             self.set_tags(**tags)
 
-        # Step 5: Narrow the data types and the assumptions to the components used for fitting.
+        # Step 4: Narrow the data types and the assumptions to the components used for fitting.
         components = [getattr(self, name, None) for name in ("ci_test_", "scoring_method_", "pairwise_estimator_")]
         components = [component for component in components if component is not None]
         if components:
