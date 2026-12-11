@@ -1,11 +1,9 @@
-from pgmpy.causal_discovery import ExpertKnowledge
 from pgmpy.datasets._base import BaseDataset
 
 
 class _SachsInterventional(BaseDataset):
     """
-    Base class for the Sachs datasets with intervention indicators, whose expert knowledge is the tiers of joint causal
-    inference.
+    Base class for the Sachs datasets with intervention indicators.
     """
 
     intervention_columns = [
@@ -19,12 +17,6 @@ class _SachsInterventional(BaseDataset):
         "pma",
         "b2camp",
     ]
-    protein_columns = ["raf", "mek", "plc", "pip2", "pip3", "erk", "akt", "pka", "pkc", "p38", "jnk"]
-
-    @classmethod
-    def load_expert_knowledge(cls) -> ExpertKnowledge:
-        """Returns the intervention indicators in a tier before the proteins."""
-        return ExpertKnowledge(temporal_order=[cls.intervention_columns, cls.protein_columns])
 
 
 class SachsMixed(_SachsInterventional):
@@ -48,7 +40,7 @@ class SachsMixed(_SachsInterventional):
 
     data_url = "data/sachs.2005.continuous.discrete.experimental.mixed.maximum.2.txt"
     ground_truth_url = "ground.truth/sachs.2005.ground.truth.graph.txt"
-    expert_knowledge_url = None
+    expert_knowledge_url = "ground.truth/tiers.knowledge.txt"
 
     categorical_variables = [
         "cd3_cd28",
@@ -178,7 +170,7 @@ class SachsContinuousJitteredLogScale(_SachsInterventional):
 
     data_url = "data/sachs.2005.logxplus10.jittered.eperimental.continuous.txt"
     ground_truth_url = "ground.truth/sachs.2005.ground.truth.graph.txt"
-    expert_knowledge_url = None
+    expert_knowledge_url = "ground.truth/tiers.knowledge.txt"
 
     categorical_variables = []
     ordinal_variables = dict()
@@ -205,7 +197,7 @@ class SachsContinuousJittered(_SachsInterventional):
 
     data_url = "data/sachs.2005.with.jittered.experimental.continuous.txt"
     ground_truth_url = "ground.truth/sachs.2005.ground.truth.graph.txt"
-    expert_knowledge_url = None
+    expert_knowledge_url = "ground.truth/tiers.knowledge.txt"
 
     categorical_variables = []
     ordinal_variables = dict()
