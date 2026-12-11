@@ -321,7 +321,7 @@ class TestVariableElimination:
     def test_elimination_order(self, bayesian_ve, backend):
         _, infer = bayesian_ve
         # Check all the heuristics give the same results.
-        for elimination_order in ["WeightedMinFill", "MinNeighbors", "MinWeight", "MinFill"]:
+        for elimination_order in ["WeightedMinFill", "MinNeighbors", "MinWeight", "MinFill", "H1", "H2"]:
             query_result = infer.query(["J"], elimination_order=elimination_order, show_progress=False)
             assert query_result == DiscreteFactor(variables=["J"], cardinality=[2], values=[0.416, 0.584])
 
