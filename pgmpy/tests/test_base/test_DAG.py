@@ -35,6 +35,8 @@ class TestDAGCreation:
         assert hf.recursive_sorted(self.graph.edges()) == [["a", "b"], ["b", "c"]]
         assert self.graph.latents == {"b"}
 
+        assert sorted(DAG(ebunch=[], exposures={"x"}, roles={"outcomes": "y"}).nodes()) == ["x", "y"]
+
     def test_class_init_with_adj_matrix_dict_of_dict(self):
         adj = {"a": {"b": 4, "c": 3}, "b": {"c": 2}}
         self.graph = DAG(adj, latents={"a"})

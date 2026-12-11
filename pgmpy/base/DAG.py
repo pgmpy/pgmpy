@@ -185,14 +185,18 @@ class DAG(_FileIOMixin, _GraphRolesMixin, nx.DiGraph):
 
         self._check_cycles()
 
-        self.latents = set(latents) if latents is not None else set()
-        self.exposures = set(exposures) if exposures is not None else set()
-        self.outcomes = set(outcomes) if outcomes is not None else set()
-
         if roles is None:
             roles = {}
         elif not isinstance(roles, dict):
             raise TypeError("Roles must be provided as a dictionary.")
+
+        for variables in [latents, exposures, outcomes, *roles.values()]:
+            if variables is not None:
+                self.add_nodes_from([variables] if isinstance(variables, str) else variables)
+
+        self.latents = set(latents) if latents is not None else set()
+        self.exposures = set(exposures) if exposures is not None else set()
+        self.outcomes = set(outcomes) if outcomes is not None else set()
 
         # set the roles to the vertices as networkx attributes
         for role, vars in roles.items():
