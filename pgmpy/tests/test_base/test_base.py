@@ -210,11 +210,7 @@ class TestCoreGraph:
         with pytest.raises(ValueError, match="3 elements"):
             _CoreGraph(edge_list=[("A", "B", "key", "->")])
 
-        # granting a role to a node not in the graph
-        with pytest.raises(ValueError):
-            _CoreGraph(roles={"test_role": "A"})
-        with pytest.raises(ValueError):
-            _CoreGraph(edge_list=[("A", "B", "->")], roles={"test_role1": "A", "test_role2": "C", "test_role3": "B"})
+        assert sorted(_CoreGraph(exposures={"X"}, roles={"outcomes": "Y"}).nodes) == ["X", "Y"]
 
     @pytest.mark.parametrize("graph_cls", [_CoreGraph, DAG, PDAG])
     def test_node_insertion_with_latents(self, graph_cls):

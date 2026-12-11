@@ -96,36 +96,6 @@ class NaiveBayes(DiscreteBayesianNetwork):
         for u, v in ebunch:
             self.add_edge(u, v)
 
-    def active_trail_nodes(self, start, observed=None):
-        """
-        Returns all the nodes reachable from start via an active trail.
-
-        Parameters
-        ----------
-        start: Graph node
-
-        observed : List of nodes (optional)
-            If given the active trail would be computed assuming these nodes to be observed.
-
-        Examples
-        --------
-        >>> from pgmpy.models import NaiveBayes
-        >>> model = NaiveBayes()
-        >>> model.add_nodes_from(["a", "b", "c", "d"])
-        >>> model.add_edges_from([("a", "b"), ("a", "c"), ("a", "d")])
-        >>> sorted(model.active_trail_nodes("a"))
-        ['a', 'b', 'c', 'd']
-        >>> sorted(model.active_trail_nodes("a", ["b", "c"]))
-        ['a', 'd']
-        >>> model.active_trail_nodes("b", ["a"])
-        {'b'}
-        """
-
-        if observed and self.dependent in observed:
-            return set(start)
-        else:
-            return set(self.nodes()) - set(observed if observed else [])
-
     def local_independencies(self, variables):
         """
         Returns an instance of Independencies containing the local independencies

@@ -171,14 +171,18 @@ class _CoreGraph(nx.MultiGraph, _GraphAlgorithms, _GraphRolesMixin, _GraphPlotti
             for u, v, edge_type in edge_list:
                 self.add_edge(u, v, edge_type=edge_type)
 
-        self.exposures = set() if exposures is None else set(exposures)
-        self.outcomes = set() if outcomes is None else set(outcomes)
-        self.latents = set() if latents is None else set(latents)
-
         if roles is None:
             roles = {}
         elif not isinstance(roles, dict):
             raise TypeError("Roles must be provided as a dictionary.")
+
+        for variables in [exposures, outcomes, latents, *roles.values()]:
+            if variables is not None:
+                self.add_nodes_from([variables] if isinstance(variables, str) else variables)
+
+        self.exposures = set() if exposures is None else set(exposures)
+        self.outcomes = set() if outcomes is None else set(outcomes)
+        self.latents = set() if latents is None else set(latents)
 
         for role, vars in roles.items():
             self.with_role(role=role, variables=vars, inplace=True)
