@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import io
 import itertools
 from collections.abc import Hashable, Iterable, Sequence
 from os import PathLike
@@ -10,18 +11,18 @@ import numpy as np
 import pandas as pd
 
 from pgmpy import logger
+from pgmpy.base._file_io import _FileIOMixin
 from pgmpy.base._mixin_roles import _GraphRolesMixin
 from pgmpy.ci_tests import BaseCITest, get_ci_test
 from pgmpy.independencies import Independencies
 from pgmpy.utils._random import _rename_to_rng
 from pgmpy.utils._warnings import _warn_external
-from pgmpy.utils.parser import parse_dagitty, parse_lavaan
 
 if TYPE_CHECKING:
     from pgmpy.base import ADMG
 
 
-class DAG(_GraphRolesMixin, nx.DiGraph):
+class DAG(_FileIOMixin, _GraphRolesMixin, nx.DiGraph):
     """Directed Graphical Model, graph with vertex roles.
 
     Each node in the graph can represent either a random variable, ``Factor``,
@@ -184,14 +185,18 @@ class DAG(_GraphRolesMixin, nx.DiGraph):
 
         self._check_cycles()
 
-        self.latents = set(latents) if latents is not None else set()
-        self.exposures = set(exposures) if exposures is not None else set()
-        self.outcomes = set(outcomes) if outcomes is not None else set()
-
         if roles is None:
             roles = {}
         elif not isinstance(roles, dict):
             raise TypeError("Roles must be provided as a dictionary.")
+
+        for variables in [latents, exposures, outcomes, *roles.values()]:
+            if variables is not None:
+                self.add_nodes_from([variables] if isinstance(variables, str) else variables)
+
+        self.latents = set(latents) if latents is not None else set()
+        self.exposures = set(exposures) if exposures is not None else set()
+        self.outcomes = set(outcomes) if outcomes is not None else set()
 
         # set the roles to the vertices as networkx attributes
         for role, vars in roles.items():
@@ -222,127 +227,37 @@ class DAG(_GraphRolesMixin, nx.DiGraph):
         string: str | None = None,
         filename: str | PathLike | None = None,
     ) -> DAG:
-        """
-        Initializes a `DAG` instance using lavaan syntax.
-
-        Parameters
-        ----------
-        string: str (default: None)
-            A `lavaan` style multiline set of regression equation representing the model.
-            Refer http://lavaan.ugent.be/tutorial/syntax1.html for details.
-
-        filename: str (default: None)
-            The filename of the file containing the model in lavaan syntax.
-
-        Warns
-        -----
-        UserWarning
-            If residual correlations are ignored when constructing the DAG.
-
-        Examples
-        --------
-        """
-        if filename:
-            with open(filename) as f:
-                lavaan_str = f.readlines()
-        elif string:
-            lavaan_str = string.split("\n")
-        else:
-            raise ValueError("Either `filename` or `string` need to be specified")
-        ebunch, latents, err_corr, _ = parse_lavaan(lavaan_str)
-        if err_corr:
-            _warn_external(
-                f"Residual correlations {err_corr} are ignored in DAG. Use the SEM class to keep them.",
-                UserWarning,
-            )
-        return cls(ebunch=ebunch, latents=latents)
+        """Deprecated, use ``DAG.load(filename, filetype="lavaan")`` instead."""
+        message = (
+            f"`{cls.__name__}.from_lavaan` is deprecated since v1.2.0 and will be removed in v2.0. Use "
+            '`DAG.load(filename, filetype="lavaan")` instead, or `DAG.load(io.StringIO(string), filetype="lavaan")` '
+            "for a string."
+        )
+        if cls is not DAG:
+            message += f" Then create the {cls.__name__} with `{cls.__name__}(dag, roles=dag.get_role_dict())`."
+        _warn_external(message, FutureWarning)
+        dag = DAG.load(filename=filename or io.StringIO(string), filetype="lavaan")
+        if isinstance(dag, cls):
+            return dag
+        return cls(ebunch=dag, roles=dag.get_role_dict())
 
     @classmethod
     def from_dagitty(cls, string=None, filename=None) -> DAG:
-        """
-        Initializes a `DAG` instance using DAGitty syntax.
+        """Deprecated, use ``DAG.load(filename, filetype="dagitty")`` instead."""
+        from pgmpy.models import LinearGaussianBayesianNetwork
 
-        Creates a `DAG` from the dagitty string. If parameter `beta` is specified in the DAGitty
-        string, the method returns a `LinearGaussianBayesianNetwork` instead of a plain `DAG`.
-
-        Parameters
-        ----------
-        string: str (default: None)
-            A `DAGitty` style multiline set of regression equation representing the model.
-            Refer https://www.dagitty.net/manual-3.x.pdf#page=3.58 and
-            https://github.com/jtextor/dagitty/blob/7a657776dc8f5e5ba4e323edb028e2c2aaf29327/gui/js/dagitty.js#L3417
-
-        filename: str (default: None)
-            The filename of the file containing the model in DAGitty syntax.
-
-        Examples
-        --------
-        >>> from pgmpy.base import DAG
-        >>> dag = DAG.from_dagitty(
-        ...     "dag{'carry matches' [latent] cancer [outcome] smoking -> 'carry matches' [beta=0.2] "
-        ...     "smoking -> cancer [beta=0.5] 'carry matches' -> cancer }"
-        ... )
-
-        Creating a Linear Gaussian Bayesian network from dagitty:
-
-        >>> from pgmpy.base import DAG
-        >>> from pgmpy.models import LinearGaussianBayesianNetwork as LGBN
-
-        # Specifying beta creates a LinearGaussianBayesianNetwork instance
-        >>> dag = DAG.from_dagitty("dag{X -> Y [beta=0.3] Y -> Z [beta=0.1]}")
-        >>> data = dag.simulate(n_samples=int(1e4))
-
-        >>> from pgmpy.base import DAG
-        >>> from pgmpy.models import LinearGaussianBayesianNetwork as LGBN
-        """
-        if filename:
-            with open(filename) as f:
-                dagitty_str = f.readlines()
-        elif string:
-            dagitty_str = string.split("\n")
-        else:
-            raise ValueError("Either `filename` or `string` need to be specified")
-
-        ebunch, roles, coefs, nodes = parse_dagitty(dagitty_str)
-        if len(coefs) == 0:
-            dag = cls(ebunch=ebunch, roles=roles)
-            dag.add_nodes_from(nodes)
+        message = (
+            f"`{cls.__name__}.from_dagitty` is deprecated since v1.2.0 and will be removed in v2.0. Use "
+            '`DAG.load(filename, filetype="dagitty")` instead, or `DAG.load(io.StringIO(string), filetype="dagitty")` '
+            "for a string."
+        )
+        if cls is not DAG:
+            message += f" Then create the {cls.__name__} with `{cls.__name__}(dag, roles=dag.get_role_dict())`."
+        _warn_external(message, FutureWarning)
+        dag = DAG.load(filename=filename or io.StringIO(string), filetype="dagitty")
+        if isinstance(dag, (cls, LinearGaussianBayesianNetwork)):
             return dag
-        else:
-            from pgmpy.factors.continuous import LinearGaussianCPD
-            from pgmpy.models import LinearGaussianBayesianNetwork
-
-            lgbn = LinearGaussianBayesianNetwork(ebunch=ebunch, roles=roles)
-            lgbn.add_nodes_from(nodes)
-
-            std = 1
-            intercept = 0
-
-            rng = np.random.default_rng()
-            cpds = []
-            for i, var in enumerate(lgbn.nodes()):
-                parents = lgbn.get_parents(var)
-                if var not in coefs:
-                    coefs[var] = {}
-
-                beta = rng.normal(loc=0, scale=1, size=(len(parents) + 1))
-                beta[0] = intercept
-
-                for i, ev in enumerate(parents):
-                    if ev in coefs[var]:
-                        beta[i + 1] = coefs[var][ev]
-
-                cpd = LinearGaussianCPD(
-                    variable=var,
-                    beta=beta,
-                    std=std,
-                    evidence=parents,
-                )
-
-                cpds.append(cpd)
-            lgbn.add_cpds(*cpds)
-
-            return lgbn
+        return cls(ebunch=dag, roles=dag.get_role_dict())
 
     def add_edge(self, u: Hashable, v: Hashable, weight: int | float | None = None):
         """
@@ -761,7 +676,6 @@ class DAG(_GraphRolesMixin, nx.DiGraph):
         start: Hashable,
         end: Hashable,
         observed: Sequence[Hashable] | None = None,
-        include_latents=False,
     ):
         """
         Returns True if there is an active trail (i.e. d-connection) between
@@ -775,9 +689,6 @@ class DAG(_GraphRolesMixin, nx.DiGraph):
         observed : list, array-like (optional)
             If given the active trail would be computed assuming these nodes to
             be observed.
-
-        include_latents: boolean (default: False)
-            If true, latent variables are return as part of the active trail.
 
         Examples
         --------
@@ -797,12 +708,14 @@ class DAG(_GraphRolesMixin, nx.DiGraph):
         >>> student.is_dconnected("grades", "sat")
         True
         """
-        if end in self.active_trail_nodes(variables=start, observed=observed, include_latents=include_latents)[start]:
+        if end in self.active_trail_nodes(variables=start, observed=observed, include_latents=True)[start]:
             return True
         else:
             return False
 
-    def minimal_dseparator(self, start: Hashable, end: Hashable, include_latents=False) -> set[Hashable]:
+    def minimal_dseparator(
+        self, start: Hashable, end: Hashable, include_latents=False, exclude: Iterable[Hashable] = ()
+    ) -> set[Hashable] | None:
         """
         Finds the minimal d-separating set for `start` and `end`.
 
@@ -817,47 +730,70 @@ class DAG(_GraphRolesMixin, nx.DiGraph):
         include_latents: boolean (default: False)
             If true, latent variables are consider for minimal d-seperator.
 
+        exclude: iterable of nodes (default: ())
+            Nodes that can not be part of the d-separating set.
+
+        Returns
+        -------
+        set or None
+            A minimal d-separating set, or None if no d-separating set exists without the excluded nodes (and the
+            latent variables, unless `include_latents` is True).
+
         Examples
         --------
         >>> dag = DAG([("A", "B"), ("B", "C")])
         >>> dag.minimal_dseparator(start="A", end="C")
         {'B'}
+        >>> dag.minimal_dseparator(start="A", end="C", exclude={"B"}) is None
+        True
 
         References
         ----------
-        - :footcite:t:`tian_paz_pearl_1998` (Algorithm 4, page 10).
+        - :footcite:t:`vanderzander_2019`
+        - :footcite:t:`vanderzander_2020`
         """
         if (end in self.neighbors(start)) or (start in self.neighbors(end)):
             raise ValueError("No possible separators because start and end are adjacent")
-        an_graph = self.get_ancestral_graph([start, end])
-        separator = self.get_parents([start, end])
+        ancestors = self.get_ancestors([start, end])
+        excluded = set(exclude) if include_latents else set(exclude) | set(self.latents)
 
-        if not include_latents:
-            # If any of the parents were latents, take the latent's parent
-            while separator.intersection(self.latents):
-                separator_copy = separator.copy()
-                for u in separator:
-                    if u in self.latents:
-                        separator_copy.remove(u)
-                        separator_copy.update(set(self.predecessors(u)))
-                separator = separator_copy
-
-        # Remove the start and end nodes in case it reaches there while removing latents.
-        separator.difference_update({start, end})
-
-        # If the initial set is not able to d-separate, no d-separator is possible.
-        if an_graph.is_dconnected(start, end, observed=separator):
+        # The ancestors that are not excluded d-separate `start` and `end` whenever any set without the excluded nodes
+        # does. Keep the ones reachable from `start`; if `end` is reachable too, no d-separator is possible.
+        separator = ancestors - excluded - {start, end}
+        reachable = self._get_moral_reachable(start, ancestors, separator)
+        if end in reachable:
             return None
+        separator &= reachable
 
-        # Go through the separator set, remove one element and check if it remains
-        # a dseparating set.
-        minimal_separator = separator.copy()
+        # Of these, keep the ones also reachable from `end`.
+        return separator & self._get_moral_reachable(end, ancestors, separator)
 
-        for u in separator:
-            if not an_graph.is_dconnected(start, end, observed=minimal_separator - {u}):
-                minimal_separator.remove(u)
+    def _get_moral_reachable(
+        self, start: Hashable, ancestors: set[Hashable], separator: set[Hashable]
+    ) -> set[Hashable]:
+        """
+        Returns the nodes reachable from `start` in the moral graph of the subgraph on `ancestors`, along paths whose
+        intermediate nodes are not in `separator`.
 
-        return minimal_separator
+        Implements REACHABLE from van der Zander and Liśkiewicz (2020), which walks the DAG itself instead of building
+        the moral graph, so that it runs in time linear in the number of edges.
+        """
+        # A state is a node and whether it was entered from one of its parents. A node in `separator` blocks the path,
+        # except that entering it from a parent leads on to its other parents, i.e. along the moral edges between them.
+        visited = {(start, False)}
+        to_visit = [(start, False)]
+        while to_visit:
+            node, from_parent = to_visit.pop()
+            if node in separator:
+                next_states = [(parent, False) for parent in self.get_parents(node)] if from_parent else []
+            else:
+                next_states = [(parent, False) for parent in self.get_parents(node)]
+                next_states += [(child, True) for child in self.get_children(node) if child in ancestors]
+            for state in next_states:
+                if state not in visited:
+                    visited.add(state)
+                    to_visit.append(state)
+        return {node for node, _ in visited}
 
     def get_markov_blanket(self, node: Hashable) -> list[Hashable]:
         """
@@ -1012,6 +948,108 @@ class DAG(_GraphRolesMixin, nx.DiGraph):
 
         ancestors_list.update(nodes)
         return ancestors_list
+
+    def get_possible_descendants(self, nodes: Hashable | Iterable[Hashable]) -> set[Hashable]:
+        """
+        Returns the descendants of `nodes`, including `nodes`.
+
+        In a DAG every possible descendant is a descendant. This matches
+        :meth:`pgmpy.base.PDAG.get_possible_descendants` for the other graph classes.
+
+        Parameters
+        ----------
+        nodes : Hashable or iterable of Hashable
+            A single node, or a list/set of nodes; descendants are unioned over the collection.
+
+        Examples
+        --------
+        >>> from pgmpy.base import DAG
+        >>> dag = DAG([("A", "B"), ("B", "C"), ("D", "C")])
+        >>> sorted(dag.get_possible_descendants("A"))
+        ['A', 'B', 'C']
+        """
+        nodes = list(nodes) if isinstance(nodes, (list, set, frozenset)) else [nodes]
+        descendants = set(nodes)
+        for node in nodes:
+            descendants.update(nx.descendants(G=self, source=node))
+        return descendants
+
+    def get_proper_causal_path_nodes(
+        self, exposures: Iterable[Hashable], outcomes: Iterable[Hashable]
+    ) -> set[Hashable]:
+        """
+        Returns the nodes, other than `exposures`, on proper causal paths from `exposures` to `outcomes`.
+
+        A proper causal path is a directed path from an exposure to an outcome with no other exposure on it.
+
+        Parameters
+        ----------
+        exposures : iterable of Hashable
+            The exposure variables.
+
+        outcomes : iterable of Hashable
+            The outcome variables.
+
+        Examples
+        --------
+        >>> from pgmpy.base import DAG
+        >>> dag = DAG([("X", "M"), ("M", "Y"), ("X", "W"), ("Z", "X"), ("Z", "Y")])
+        >>> sorted(dag.get_proper_causal_path_nodes(exposures=["X"], outcomes=["Y"]))
+        ['M', 'Y']
+
+        References
+        ----------
+        - :footcite:t:`vanderzander_2019`
+        """
+        exposures = set(exposures)
+        outcomes = set(outcomes)
+
+        # Step 1: Find the nodes that the exposures reach without entering another exposure.
+        visited = set(exposures)
+        frontier = list(exposures)
+        while frontier:
+            node = frontier.pop()
+            for child in self.successors(node):
+                if child not in visited:
+                    visited.add(child)
+                    frontier.append(child)
+        descendants = visited - exposures
+
+        # Step 2: Find the nodes that reach the outcomes without leaving an exposure.
+        visited = exposures | outcomes
+        frontier = list(outcomes)
+        while frontier:
+            node = frontier.pop()
+            for parent in self.predecessors(node):
+                if parent not in visited:
+                    visited.add(parent)
+                    frontier.append(parent)
+        ancestors = visited - exposures
+
+        return descendants & ancestors
+
+    def is_amenable(self, exposures: Iterable[Hashable], outcomes: Iterable[Hashable]) -> bool:
+        """
+        Checks if every proper causal path from `exposures` to `outcomes` starts with a visible directed edge.
+
+        Every DAG is amenable, so this always returns True. This matches :meth:`pgmpy.base.PDAG.is_amenable` for the
+        other graph classes.
+
+        Parameters
+        ----------
+        exposures : iterable of Hashable
+            The exposure variables.
+
+        outcomes : iterable of Hashable
+            The outcome variables.
+
+        Examples
+        --------
+        >>> from pgmpy.base import DAG
+        >>> DAG([("X", "Y")]).is_amenable(exposures=["X"], outcomes=["Y"])
+        True
+        """
+        return True
 
     def to_pdag(self):
         """
@@ -1620,130 +1658,26 @@ class DAG(_GraphRolesMixin, nx.DiGraph):
         return agraph
 
     def to_lavaan(self) -> str:
-        """
-        Convert the DAG to lavaan syntax representation.
+        """Deprecated, use ``save(filename, filetype="lavaan")`` or ``pgmpy.readwrite.LavaanWriter`` instead."""
+        from pgmpy.readwrite import LavaanWriter
 
-        The lavaan syntax represents structural equations where each line
-        shows a dependent variable regressed on its parents using the ~ operator.
-        Isolated nodes (nodes with no parents) are not included in the output.
-
-        Returns
-        -------
-        str
-            String representation of the DAG in lavaan syntax format.
-            Each line represents a regression equation where the dependent
-            variable is regressed on its parents.
-
-        Examples
-        --------
-        >>> from pgmpy.base import DAG
-        >>> dag = DAG([("X", "Y"), ("Z", "Y")])
-        >>> print(dag.to_lavaan())
-        Y ~ X + Z
-
-        >>> dag2 = DAG([("A", "B"), ("B", "C")])
-        >>> print(dag2.to_lavaan())
-        B ~ A
-        C ~ B
-
-        >>> # Empty DAG returns empty string
-        >>> empty_dag = DAG()
-        >>> empty_dag.to_lavaan()
-        ''
-
-        Notes
-        -----
-        - Node names are converted to string representations using str().
-        - If node names contain spaces or special characters, they will be used as-is.
-        - Users should ensure node names are valid in R/lavaan context if needed.
-
-        References
-        ----------
-        lavaan syntax: http://lavaan.ugent.be/tutorial/syntax1.html
-        """
-        lavaan_statements = []
-
-        # Create regression equations for nodes with parents in the format "Y ~ X + Z"
-        for node in sorted(self.nodes(), key=str):
-            parents = self.get_parents(node)
-            if parents:
-                node_str = str(node)
-                parent_strs = sorted([str(parent) for parent in parents], key=str)
-                parents_str = " + ".join(parent_strs)
-                lavaan_statements.append(f"{node_str} ~ {parents_str}")
-
-        return "\n".join(lavaan_statements)
+        _warn_external(
+            f"`{type(self).__name__}.to_lavaan` is deprecated since v1.2.0 and will be removed in v2.0. Use "
+            '`save(filename, filetype="lavaan")` instead, or `str(LavaanWriter(model))` for a string.',
+            FutureWarning,
+        )
+        return str(LavaanWriter(self))
 
     def to_dagitty(self) -> str:
-        """
-        Convert the DAG to dagitty syntax representation.
+        """Deprecated, use ``save(filename, filetype="dagitty")`` or ``pgmpy.readwrite.DagittyWriter`` instead."""
+        from pgmpy.readwrite import DagittyWriter
 
-        The dagitty syntax represents directed acyclic graphs using
-        the dag { statements } format with -> for directed edges.
-        Isolated nodes (nodes with no edges) are included as standalone nodes.
-
-        Returns
-        -------
-        str
-            String representation of the DAG in dagitty syntax format.
-
-        Examples
-        --------
-        >>> from pgmpy.base import DAG
-        >>> dag = DAG([("X", "Y"), ("Z", "Y")])
-        >>> print(dag.to_dagitty())
-        dag {
-        X -> Y
-        Z -> Y
-        }
-
-        >>> dag2 = DAG([("A", "B"), ("B", "C")])
-        >>> print(dag2.to_dagitty())
-        dag {
-        A -> B
-        B -> C
-        }
-
-        >>> # DAG with isolated node
-        >>> dag3 = DAG()
-        >>> dag3.add_nodes_from(["A", "B"])
-        >>> dag3.add_edge("A", "B")
-        >>> dag3.add_node("C")  # Isolated node
-        >>> print(dag3.to_dagitty())
-        dag {
-        A -> B
-        C
-        }
-
-        Notes
-        -----
-        - Node names are converted to string representations using str().
-        - If node names contain spaces or special characters, they will be used as-is.
-        - Users should ensure node names are valid in R/dagitty context if needed.
-
-        References
-        ----------
-        dagitty syntax: https://cran.r-project.org/web/packages/dagitty/dagitty.pdf
-        """
-        statements = []
-
-        # Create edge statements in "X -> Y" format and add isolated nodes
-        if self.edges():
-            edge_statements = []
-            for parent, child in sorted(self.edges(), key=lambda x: (str(x[0]), str(x[1]))):
-                parent_str = str(parent)
-                child_str = str(child)
-                edge_statements.append(f"{parent_str} -> {child_str}")
-            statements.extend(edge_statements)
-
-        for node in sorted(nx.isolates(self), key=str):
-            statements.append(str(node))
-
-        content = "\n".join(statements)
-        if content:
-            return f"dag {{\n{content}\n}}"
-        else:
-            return "dag {\n}"
+        _warn_external(
+            f"`{type(self).__name__}.to_dagitty` is deprecated since v1.2.0 and will be removed in v2.0. Use "
+            '`save(filename, filetype="dagitty")` instead, or `str(DagittyWriter(model))` for a string.',
+            FutureWarning,
+        )
+        return str(DagittyWriter(self))
 
     def _variable_name_contains_non_string(self):
         """
@@ -1756,7 +1690,9 @@ class DAG(_GraphRolesMixin, nx.DiGraph):
 
     def copy(self):
         """Returns a copy of the DAG object."""
-        dag = DAG(ebunch=self.edges())
+        # Edges are added after construction to skip the constructor's cycle check, which a copy of a DAG always passes.
+        dag = DAG()
+        dag.add_edges_from(self.edges())
         dag.add_nodes_from(self.nodes())
 
         for role, vars in self.get_role_dict().items():

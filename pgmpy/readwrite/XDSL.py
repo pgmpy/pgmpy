@@ -45,8 +45,7 @@ class XDSLReader(BaseReader):
     - :footcite:t:`bayesfusion_genie`
     """
 
-    format_name = "xdsl"
-    file_extensions = ["xdsl"]
+    _tags = {"name": "xdsl"}
 
     def __init__(self, path=None, string=None, state_name_type=str):
         super().__init__(path=path, string=string)
@@ -254,9 +253,11 @@ class XDSLWriter(BaseWriter):
     - :footcite:t:`bayesfusion_genie`
     """
 
-    format_name = "xdsl"
-    file_extensions = ["xdsl"]
-    supported_models = (DiscreteBayesianNetwork,)
+    _tags = {
+        "name": "xdsl",
+        "supported_graph_types": [DiscreteBayesianNetwork],
+        "capability:parameters": True,
+    }
 
     def __init__(
         self,
@@ -269,6 +270,8 @@ class XDSLWriter(BaseWriter):
         super().__init__(model)
         self.encoding = encoding
         self.network_id = network_id
+        self.num_samples = num_samples
+        self.disc_samples = disc_samples
         self.root = etree.Element(
             "smile",
             {
