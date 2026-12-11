@@ -42,8 +42,9 @@ class Independencies:
         self.add_assertions(*assertions)
 
     def __str__(self):
-        string = "\n".join([str(assertion) for assertion in self.independencies])
-        return string
+        if not self.independencies:
+            return "Independencies()"
+        return "\n".join([str(assertion) for assertion in self.independencies])
 
     __repr__ = __str__
 

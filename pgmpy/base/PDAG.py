@@ -1,4 +1,5 @@
 import itertools
+from collections.abc import Hashable, Iterable
 from typing import TYPE_CHECKING
 
 import networkx as nx
@@ -105,6 +106,85 @@ class PDAG(_CoreGraph):
                     return True
                 visited.add(child)
                 stack.append(child)
+        return False
+
+    def is_dconnected(self, start: Hashable, end: Hashable, observed: Iterable[Hashable] | None = None) -> bool:
+        """
+        Returns True if `start` and `end` are d-connected given `observed` in every DAG that the PDAG represents.
+
+        The PDAG must be a CPDAG or a maximally oriented PDAG, whose DAGs all have the same d-separations. These are
+        read from the PDAG along definite-status paths: every node on the path is a collider (``a -> w <- b``) or a
+        definite non-collider (``a <- w``, ``w -> b``, or ``a -- w -- b`` with ``a`` and ``b`` not adjacent).
+
+        Parameters
+        ----------
+        start, end : Hashable
+            The nodes between which to check the d-connection.
+
+        observed : iterable, optional
+            The nodes to condition on.
+
+        Examples
+        --------
+        >>> from pgmpy.base import PDAG
+        >>> pdag = PDAG(edge_list=[("A", "B", "--"), ("B", "C", "--"), ("C", "D", "->"), ("E", "D", "->")])
+        >>> pdag.is_dconnected(start="A", end="C")
+        True
+        >>> pdag.is_dconnected(start="A", end="C", observed=["B"])
+        False
+        >>> pdag.is_dconnected(start="A", end="E")
+        False
+        >>> pdag.is_dconnected(start="A", end="E", observed=["D"])
+        True
+
+        References
+        ----------
+        - :footcite:t:`perkovic_2017`
+        """
+        observed = set() if observed is None else set(observed)
+        observed_ancestors = self.get_ancestors(list(observed))
+
+        # Step 1: An observed node is d-connected to no node, and an unobserved node is d-connected to itself.
+        if start in observed or end in observed:
+            return False
+        if start == end:
+            return True
+
+        # Step 2: Start from every edge out of `start`. A state (a, w) is a path that ends with the edge a - w.
+        visited = set()
+        to_visit = []
+        for neighbor in self.get_neighbors(start):
+            if neighbor == end:
+                return True
+            visited.add((start, neighbor))
+            to_visit.append((start, neighbor))
+
+        # Step 3: Extend a path a - w with an edge w - b if w is a collider with a descendant in `observed`, or a
+        #         definite non-collider not in `observed`.
+        while to_visit:
+            a, w = to_visit.pop()
+            parents = self.get_parents(w)
+            children = self.get_children(w)
+            for b in self.get_neighbors(w):
+                if b == a:
+                    continue
+                if a in parents and b in parents:
+                    is_open = w in observed_ancestors
+                elif (
+                    a in children
+                    or b in children
+                    or (self.has_edge(a, w, "--") and self.has_edge(w, b, "--") and not self.has_edge(a, b))
+                ):
+                    is_open = w not in observed
+                else:
+                    is_open = False
+
+                if is_open:
+                    if b == end:
+                        return True
+                    if (w, b) not in visited:
+                        visited.add((w, b))
+                        to_visit.append((w, b))
         return False
 
     def orient_undirected_edge(self, u, v, inplace=False):
