@@ -133,10 +133,8 @@ class BaseCausalDiscovery(BaseEstimator, BaseObject):
         any causal discovery algorithm inheriting from `BaseCausalDiscovery`. Additional keyword arguments are passed to
         `_fit`.
 
-        After fitting, the tags are updated to the objects used for fitting. A wrapped causal discovery estimator,
-        stored by `_fit` as `estimator_`, determines every tag except `name`. A CI test (`ci_test_`), a structure or
-        bivariate score (`scoring_method_`), or a pairwise estimator (`pairwise_estimator_`) narrows `data_types` and
-        the `assumption:*` tags.
+        After fitting, a wrapped estimator (`estimator_`) sets every tag except `name`, and a CI test, score or pairwise
+        estimator narrows `data_types` and the `assumption:*` tags.
         """
         # Step 1: Run checks on the dataset.
         X = self._check_fit_data(X)

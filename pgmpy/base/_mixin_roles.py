@@ -72,6 +72,9 @@ class _GraphRolesMixin:
     def with_role(self, role: str, variables: str | Iterable[Hashable], inplace: bool = False) -> Self | None:
         """Return a new graph with the specified role assignment.
 
+        The role is added to the variables, and variables that already have it keep it. To replace a role, remove it
+        first: ``graph.without_role(role).with_role(role, variables)``.
+
         Parameters
         ----------
         role : str

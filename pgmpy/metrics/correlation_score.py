@@ -3,29 +3,19 @@ from itertools import combinations
 import pandas as pd
 from sklearn.metrics import f1_score
 
-from pgmpy.base import DAG
+from pgmpy.base import DAG, PDAG
 from pgmpy.ci_tests import get_ci_test
 from pgmpy.metrics import BaseUnsupervisedMetric
 
 
 class CorrelationScore(BaseUnsupervisedMetric):
     """
-    Score to compute how well the model structure represents the correlations
-    in the data. The model doesn't need to be parameterized for this score.
+    Scores how well the d-connections in a graph match the correlations in the data.
 
-    A Bayesian Network or DAG has d-connection property which can be used to
-    determine which variables are correlated according to the model. This
-    function uses this d-connection/d-separation property to compare the model
-    with variable correlations in a given dataset. For every pair of variables
-    in the dataset, a correlation test (specified by `test` argument) is done.
-    We say that any two variables are correlated if the test's p-value <
-    significance_level. The same pair of variables are then tested whether they
-    are d-connected in the network structure or not. Finally, a metric specified
-    by `score` is computed by using the correlation test as the true value and
-    d-connections as predicted values.
-
-    Absence of correlation/d-separation is considered as the positive class for
-    computing the metrics.
+    For every pair of variables, `ci_test` tests for correlation (p-value < `significance_level`) and the graph is
+    checked for d-connection. `score` compares the two, with correlation as the true values and d-connection as the
+    predicted values: with the default F1 score, correlated pairs should be d-connected. The graph can be a DAG,
+    Bayesian network or CPDAG, and needs no parameters.
 
     Parameters
     ----------
@@ -39,10 +29,11 @@ class CorrelationScore(BaseUnsupervisedMetric):
 
     significance_level: float
         A value between 0 and 1. If p_value < significance_level, the variables are
-        considered uncorrelated.
+        considered correlated.
 
     score: fun (default: f1-score)
-        Any classification scoring metric from scikit-learn.
+        Any classification scoring metric from scikit-learn, called with the true and
+        predicted values described above.
         https://scikit-learn.org/stable/modules/classes.html#classification-metrics
 
     return_summary: boolean (default: False)
@@ -51,7 +42,7 @@ class CorrelationScore(BaseUnsupervisedMetric):
     Returns
     -------
     The specified metric: float
-        The metric specified by the `score` argument. By defaults returns the f1-score.
+        The metric specified by the `score` argument. By default, the F1 score of correlation.
 
     Examples
     --------
@@ -63,13 +54,13 @@ class CorrelationScore(BaseUnsupervisedMetric):
     ...     ci_test="chi_square", significance_level=0.05, return_summary=False
     ... )
     >>> scorer(X=data, causal_graph=alarm)
-    0.9252948885976409
+    0.8998242530755711
 
     >>> scorer = CorrelationScore(
     ...     ci_test="chi_square", significance_level=0.05, return_summary=True
     ... )
     >>> scorer(X=data, causal_graph=alarm).head()  # doctest: +NORMALIZE_WHITESPACE
-        var1            var2  stat_test  d_connected
+        var1            var2  stat_test  d_separated
     0   HISTORY          CVP      False        False
     1   HISTORY         PCWP      False        False
     2   HISTORY  HYPOVOLEMIA       True         True
@@ -80,7 +71,7 @@ class CorrelationScore(BaseUnsupervisedMetric):
     _tags = {
         "name": "correlation_score",
         "default_for": "unsupervised",
-        "supported_graph_types": [DAG],
+        "supported_graph_types": [DAG, PDAG],
         "output_type": "scalar",
         "lower_is_better": False,
     }
@@ -123,14 +114,14 @@ class CorrelationScore(BaseUnsupervisedMetric):
                 Z=[],
                 significance_level=self.significance_level,
             )
-            d_connected = not causal_graph.is_dconnected(start=i, end=j)
+            d_separated = not causal_graph.is_dconnected(start=i, end=j)
 
             results.append(
                 {
                     "var1": i,
                     "var2": j,
                     "stat_test": test_result,
-                    "d_connected": d_connected,
+                    "d_separated": d_separated,
                 }
             )
 
@@ -140,4 +131,4 @@ class CorrelationScore(BaseUnsupervisedMetric):
         if self.return_summary:
             return results
         else:
-            return self.score(y_true=results["stat_test"].values, y_pred=results["d_connected"].values)
+            return self.score(y_true=~results["stat_test"].values, y_pred=~results["d_separated"].values)

@@ -21,7 +21,7 @@ class Adjustment(BaseGraphicalIdentification):
         - 'all': Returns all adjustment sets. It checks every subset of the observed variables that are neither
           forbidden nor outcomes, so its run time grows exponentially with their number.
         - 'minimal': Returns a minimal adjustment set, i.e. one with no proper subset that is also an adjustment set.
-          It is not necessarily the adjustment set with the fewest variables. It needs a single exposure and outcome.
+          It is not necessarily the adjustment set with the fewest variables.
         - 'minimal_variance': Returns the adjustment set for which estimators achieve minimal variance.
 
     Examples
@@ -165,20 +165,15 @@ class Adjustment(BaseGraphicalIdentification):
         # Step 1: If variant = "minimal", use the algorithm from [1]. Get the
         #         proper backdoor graph and compute the adjustment set.
         if self.variant == "minimal":
-            if len(causal_graph.get_role("exposures")) != 1:
-                raise NotImplementedError("Backdoor identification is only implemented for single exposure variable.")
-            if len(causal_graph.get_role("outcomes")) != 1:
-                raise NotImplementedError("Backdoor identification is only implemented for single outcome variable.")
+            exposures = causal_graph.get_role("exposures")
+            outcomes = causal_graph.get_role("outcomes")
 
-            exposure = causal_graph.get_role("exposures")[0]
-            outcome = causal_graph.get_role("outcomes")[0]
-
-            # Step 1.1: No set can block an edge from the outcome into the exposure.
-            if outcome in causal_graph.get_parents(nodes=exposure):
+            # Step 1.1: No set can block an edge from an outcome into an exposure.
+            if set(outcomes) & set(causal_graph.get_parents(nodes=exposures)):
                 return causal_graph, False
 
             # Step 1.2: No adjustment set exists if the graph is not amenable.
-            if not causal_graph.is_amenable(exposures=[exposure], outcomes=[outcome]):
+            if not causal_graph.is_amenable(exposures=exposures, outcomes=outcomes):
                 return causal_graph, False
 
             # Step 1.3: Find a minimal d-separator without forbidden nodes in the proper backdoor graph of a DAG with
@@ -186,7 +181,7 @@ class Adjustment(BaseGraphicalIdentification):
             dag = causal_graph if isinstance(causal_graph, DAG) else causal_graph.to_dag()
             backdoor_graph = self._get_proper_backdoor_graph(dag, inplace=False)
             adjustment_set = backdoor_graph.minimal_dseparator(
-                start=exposure, end=outcome, exclude=self._get_forbidden_nodes(causal_graph)
+                start=exposures, end=outcomes, exclude=self._get_forbidden_nodes(causal_graph)
             )
 
             if adjustment_set is None:
