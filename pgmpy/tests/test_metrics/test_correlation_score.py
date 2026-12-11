@@ -33,7 +33,10 @@ def test_discrete_network(model_and_data):
 
             corr_scorer = CorrelationScore(ci_test=test, score=score, return_summary=True)
             metric_summary = corr_scorer(X=alarm_data, causal_graph=alarm_model)
-            assert isinstance(metric_summary, pd.DataFrame)
+            assert list(metric_summary.columns) == ["var1", "var2", "stat_test", "d_separated"]
+
+    dependent_pair = alarm_data[["LVFAILURE", "HISTORY"]]
+    assert CorrelationScore()(X=dependent_pair, causal_graph=DAG(ebunch=[("LVFAILURE", "HISTORY")])) == 1.0
 
 
 def test_input(model_and_data):

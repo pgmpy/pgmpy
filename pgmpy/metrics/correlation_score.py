@@ -17,15 +17,16 @@ class CorrelationScore(BaseUnsupervisedMetric):
     determine which variables are correlated according to the model. This
     function uses this d-connection/d-separation property to compare the model
     with variable correlations in a given dataset. For every pair of variables
-    in the dataset, a correlation test (specified by `test` argument) is done.
+    in the dataset, a correlation test (specified by `ci_test` argument) is done.
     We say that any two variables are correlated if the test's p-value <
     significance_level. The same pair of variables are then tested whether they
     are d-connected in the network structure or not. Finally, a metric specified
-    by `score` is computed by using the correlation test as the true value and
-    d-connections as predicted values.
+    by `score` is computed by using correlation in the data (True for correlated) as
+    the true values and d-connection in the graph (True for d-connected) as the
+    predicted values.
 
-    Absence of correlation/d-separation is considered as the positive class for
-    computing the metrics.
+    With the default F1 score, correlation/d-connection is the positive class: a
+    pair that is correlated in the data must be d-connected in the graph.
 
     Parameters
     ----------
@@ -39,10 +40,11 @@ class CorrelationScore(BaseUnsupervisedMetric):
 
     significance_level: float
         A value between 0 and 1. If p_value < significance_level, the variables are
-        considered uncorrelated.
+        considered correlated.
 
     score: fun (default: f1-score)
-        Any classification scoring metric from scikit-learn.
+        Any classification scoring metric from scikit-learn, called with the true and
+        predicted values described above.
         https://scikit-learn.org/stable/modules/classes.html#classification-metrics
 
     return_summary: boolean (default: False)
@@ -51,7 +53,7 @@ class CorrelationScore(BaseUnsupervisedMetric):
     Returns
     -------
     The specified metric: float
-        The metric specified by the `score` argument. By defaults returns the f1-score.
+        The metric specified by the `score` argument. By default, the F1 score of correlation.
 
     Examples
     --------
@@ -63,13 +65,13 @@ class CorrelationScore(BaseUnsupervisedMetric):
     ...     ci_test="chi_square", significance_level=0.05, return_summary=False
     ... )
     >>> scorer(X=data, causal_graph=alarm)
-    0.9252948885976409
+    0.8998242530755711
 
     >>> scorer = CorrelationScore(
     ...     ci_test="chi_square", significance_level=0.05, return_summary=True
     ... )
     >>> scorer(X=data, causal_graph=alarm).head()  # doctest: +NORMALIZE_WHITESPACE
-        var1            var2  stat_test  d_connected
+        var1            var2  stat_test  d_separated
     0   HISTORY          CVP      False        False
     1   HISTORY         PCWP      False        False
     2   HISTORY  HYPOVOLEMIA       True         True
@@ -123,14 +125,14 @@ class CorrelationScore(BaseUnsupervisedMetric):
                 Z=[],
                 significance_level=self.significance_level,
             )
-            d_connected = not causal_graph.is_dconnected(start=i, end=j)
+            d_separated = not causal_graph.is_dconnected(start=i, end=j)
 
             results.append(
                 {
                     "var1": i,
                     "var2": j,
                     "stat_test": test_result,
-                    "d_connected": d_connected,
+                    "d_separated": d_separated,
                 }
             )
 
@@ -140,4 +142,4 @@ class CorrelationScore(BaseUnsupervisedMetric):
         if self.return_summary:
             return results
         else:
-            return self.score(y_true=results["stat_test"].values, y_pred=results["d_connected"].values)
+            return self.score(y_true=~results["stat_test"].values, y_pred=~results["d_separated"].values)
