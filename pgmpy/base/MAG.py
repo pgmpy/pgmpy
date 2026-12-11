@@ -109,8 +109,7 @@ class MAG(_CoreGraph):
 
         admg = ADMG(edge_list=self.get_edges(data=True))
         admg.add_nodes_from(self.nodes())
-        for role, variables in self.get_role_dict().items():
-            admg.with_role(role=role, variables=variables, inplace=True)
+        admg.with_roles(self.get_role_dict(), inplace=True)
         return admg.to_dag(latent_prefix=latent_prefix)
 
     def lower_manipulation(self, X, inplace=False):
