@@ -13,6 +13,7 @@ from skbase.lookup import all_objects
 
 from pgmpy.base import ADMG, DAG, MAG, PDAG
 from pgmpy.causal_discovery import ExpertKnowledge
+from pgmpy.readwrite import DagittyReader
 from pgmpy.utils._warnings import _warn_external
 from pgmpy.utils.hf_hub import read_hf_file
 
@@ -262,7 +263,7 @@ class BaseDataset(BaseObject):
             return None
 
         raw_data = cls._get_raw_data(cls.ground_truth_url).decode("utf-8-sig", errors="ignore")
-        return DAG.from_dagitty(raw_data)
+        return DagittyReader(string=raw_data).read()
 
 
 class BaseCovarianceDataset(BaseDataset):
@@ -335,7 +336,7 @@ class BaseTubingenDataset(BaseDataset):
     def load_ground_truth(cls, pair_id: int) -> DAG:
         raw_data = cls._get_raw_data(f"pair{pair_id:04}_graph.txt")
         content = raw_data.decode("utf-8-sig", errors="ignore")
-        return DAG.from_dagitty(content)
+        return DagittyReader(string=content).read()
 
 
 class BaseSimulatedDataset(BaseDataset):

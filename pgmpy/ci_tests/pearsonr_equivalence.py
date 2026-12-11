@@ -71,6 +71,8 @@ class PearsonrEquivalence(Pearsonr):
         ``p_value_ < significance_level`` (opposite of standard CI tests). Set after calling the test.
     effect_size_ : float
         Absolute partial correlation. Set after calling the test.
+    dof_ : int
+        Degrees of freedom, :math:`n - |Z| - 2`. Set after calling the test.
 
     References
     ----------
@@ -148,5 +150,5 @@ class PearsonrEquivalence(Pearsonr):
             statistic=coeff,
             p_value=max(p_value_lower, p_value_upper),
             effect_size=abs(partial_corr),
-            attributes={"dof_": n - s - 2} if len(Z) > 0 else {},
+            attributes={"dof_": n - s - 2},
         )

@@ -33,7 +33,7 @@ class ExpertInLoop(BaseCausalDiscovery):
         variables are considered conditionally independent.
 
     effect_size_threshold : float, default=0.05
-        The effect size threshold for edge suggestions.
+        The threshold on the effect size that `ci_test` reports (its `effect_size_` attribute).
         - If the conditional effect size between two variables is greater
           than this threshold, the algorithm suggests adding an edge.
         - If the effect size for an existing edge is less than this threshold,
@@ -216,9 +216,9 @@ class ExpertInLoop(BaseCausalDiscovery):
                 edge_present = False
 
             cond_set = list(set(u_parents).union(v_parents))
-            effect, p_value = ci_test.run_test(X=u, Y=v, Z=cond_set)
+            ci_test.run_test(X=u, Y=v, Z=cond_set)
 
-            cis.append([u, v, cond_set, edge_present, effect, p_value])
+            cis.append([u, v, cond_set, edge_present, ci_test.effect_size_, ci_test.p_value_])
 
         return pd.DataFrame(cis, columns=["u", "v", "z", "edge_present", "effect", "p_val"])
 
@@ -259,8 +259,8 @@ class ExpertInLoop(BaseCausalDiscovery):
             for x, y in pairwise(cycle):
                 if not ((x == u) and (y == v)):
                     Z = set(cycle) - {x, y}
-                    effect, pvalue = ci_test.run_test(x, y, Z=Z)
-                    if (effect < effect_size_threshold) and (pvalue > pval_threshold):
+                    ci_test.run_test(X=x, Y=y, Z=Z)
+                    if (ci_test.effect_size_ < effect_size_threshold) and (ci_test.p_value_ > pval_threshold):
                         edges_to_remove.append((x, y))
                         logger.info(f"Selected edge {x} -> {y} for removal to break the cycle.")
 

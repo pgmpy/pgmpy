@@ -47,6 +47,7 @@ class PDAG(_CoreGraph):
 
     SUPPORTED_EDGE_TYPES = frozenset(["->", "<-", "--"])
     SUPPORTS_LATENTS = True
+    SUPPORTS_INVISIBLE_EDGES = False
 
     @property
     def directed_edges(self) -> set[tuple]:
@@ -241,7 +242,7 @@ class PDAG(_CoreGraph):
 
     def to_dag(self) -> "DAG":
         """
-        Returns one possible DAG represented by this PDAG.
+        Returns one possible DAG represented by this PDAG, with its roles.
 
         Returns
         -------
@@ -263,7 +264,7 @@ class PDAG(_CoreGraph):
         dag = DAG()
         dag.add_nodes_from(self.nodes())
         dag.add_edges_from(self.directed_edges)
-        dag.latents = self.latents
+        dag.with_roles(self.get_role_dict(), inplace=True)
 
         pdag = self.copy()
         while pdag.number_of_nodes() > 0:

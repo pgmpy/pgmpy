@@ -208,6 +208,27 @@ class TestMAG:
         assert m.is_visible_edge("A", "D") is True
         assert m.is_visible_edge("B", "C") is False
 
+        # Collider paths into X; expected values from pcalg 2.7.11 visibleEdge
+        edges = [("C", "V", "->"), ("V", "X", "<>"), ("V", "Y", "->"), ("X", "Y", "->")]
+        assert MAG(edge_list=edges).is_visible_edge("X", "Y") is True
+        assert MAG(edge_list=[*edges, ("C", "Y", "->")]).is_visible_edge("X", "Y") is False
+        edges = [("C", "V2", "->"), ("V2", "V1", "<>"), ("V1", "X", "<>"), ("V1", "Y", "->"), ("X", "Y", "->")]
+        assert MAG(edge_list=[*edges, ("V2", "Y", "->")]).is_visible_edge("X", "Y") is True
+        assert MAG(edge_list=[*edges, ("V2", "Y", "<>")]).is_visible_edge("X", "Y") is False
+
+    def test_to_dag(self):
+        m = MAG(edge_list=[("V", "X", "<>"), ("X", "Y", "->")], roles={"exposures": "X", "outcomes": "Y"})
+        m.add_node("W")
+        dag = m.to_dag()
+        assert sorted(dag.edges()) == [("U_V_X", "V"), ("U_V_X", "X"), ("X", "Y")]
+        assert set(dag.nodes()) == {"U_V_X", "V", "W", "X", "Y"}
+        assert dag.latents == {"U_V_X"}
+        assert dag.get_role("exposures") == ["X"]
+        assert dag.get_role("outcomes") == ["Y"]
+
+        with pytest.raises(NotImplementedError, match="undirected"):
+            MAG(edge_list=[("X", "Y", "--")]).to_dag()
+
     def test_lower_manipulation(self):
         m = MAG(edge_list=[("A", "B", "->"), ("C", "B", "->")])
         new = m.lower_manipulation({"A"})

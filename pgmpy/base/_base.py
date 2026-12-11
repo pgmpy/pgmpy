@@ -153,6 +153,7 @@ class _CoreGraph(nx.MultiGraph, _GraphAlgorithms, _GraphRolesMixin, _GraphPlotti
 
     SUPPORTED_EDGE_TYPES = frozenset(["--", "-o", "o-", "->", "<-", "o>", "<o", "<>", "oo"])
     SUPPORTS_LATENTS = True
+    SUPPORTS_INVISIBLE_EDGES = True
     MARKERS_TO_EDGE_TYPE = {(">", "-"): "<-", ("o", "-"): "o-", (">", "o"): "<o", (">", ">"): "<>"}
 
     def __init__(
@@ -170,14 +171,18 @@ class _CoreGraph(nx.MultiGraph, _GraphAlgorithms, _GraphRolesMixin, _GraphPlotti
             for u, v, edge_type in edge_list:
                 self.add_edge(u, v, edge_type=edge_type)
 
-        self.exposures = set() if exposures is None else set(exposures)
-        self.outcomes = set() if outcomes is None else set(outcomes)
-        self.latents = set() if latents is None else set(latents)
-
         if roles is None:
             roles = {}
         elif not isinstance(roles, dict):
             raise TypeError("Roles must be provided as a dictionary.")
+
+        for variables in [exposures, outcomes, latents, *roles.values()]:
+            if variables is not None:
+                self.add_nodes_from([variables] if isinstance(variables, str) else variables)
+
+        self.exposures = set() if exposures is None else set(exposures)
+        self.outcomes = set() if outcomes is None else set(outcomes)
+        self.latents = set() if latents is None else set(latents)
 
         self.with_roles(roles, inplace=True)
 
@@ -1310,6 +1315,31 @@ class _CoreGraph(nx.MultiGraph, _GraphAlgorithms, _GraphRolesMixin, _GraphPlotti
                 descendants.add(current)
                 queue.extend(self.get_children(current))
         return descendants
+
+    def get_possible_descendants(self, nodes: Hashable | Iterable[Hashable]) -> set[Hashable]:
+        """
+        Returns the possible descendants of `nodes`, including `nodes`.
+
+        A possible descendant is reachable along edges with no arrowhead at the current node.
+
+        Parameters
+        ----------
+        nodes : Hashable or iterable of Hashable
+            A single node, or a list/set of nodes; possible descendants are unioned over the collection.
+
+        Examples
+        --------
+        >>> from pgmpy.base import PDAG
+        >>> pdag = PDAG(edge_list=[("A", "B", "->"), ("B", "C", "--"), ("D", "C", "->")])
+        >>> sorted(pdag.get_possible_descendants("A"))
+        ['A', 'B', 'C']
+        """
+        nodes = list(nodes) if isinstance(nodes, (list, set, frozenset)) else [nodes]
+        edge_types = self.SUPPORTED_EDGE_TYPES - {"<-", "<o", "<>"}
+        possible_descendants = set()
+        for node in nodes:
+            possible_descendants.update(self.get_reachable_nodes(node=node, edge_types=edge_types))
+        return possible_descendants
 
     def get_reachable_nodes(self, node: Hashable, edge_types: str | Iterable[str] | None = None) -> set[Hashable]:
         """
