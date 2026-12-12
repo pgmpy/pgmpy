@@ -137,3 +137,15 @@ def test_roys_matches_muller_peterson_eq_28_for_p_not_equal_q():
 
     assert test.statistic_ == pytest.approx(expected_statistic, abs=1e-2)
     assert test.p_value_ == pytest.approx(expected_pvalue, abs=1e-2)
+
+
+def test_royslargestroot_keeps_small_pvalue():
+    rng = np.random.default_rng(0)
+    x = rng.normal(size=60)
+    data = pd.DataFrame({"X": x, "Y": x + rng.normal(scale=0.5, size=60)})
+
+    test = RoysLargestRoot(data=data)
+    test("X", "Y", [])
+
+    assert test.p_value_ > 0
+    assert test.p_value_ < 1e-15
