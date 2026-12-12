@@ -45,6 +45,7 @@ class ADMG(_CoreGraph):
 
     SUPPORTED_EDGE_TYPES = frozenset(["->", "<-", "<>"])
     SUPPORTS_LATENTS = False
+    SUPPORTS_INVISIBLE_EDGES = False
 
     def to_dag(self, latent_prefix: str = "U") -> "DAG":
         """

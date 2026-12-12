@@ -1,4 +1,6 @@
 from .BIF import BIFReader, BIFWriter
+from .dagitty import DagittyReader, DagittyWriter
+from .lavaan import LavaanReader, LavaanWriter
 from .LGBNJSON import LGBNJSONReader, LGBNJSONWriter
 from .NET import NETReader, NETWriter
 from .PomdpX import PomdpXReader, PomdpXWriter
@@ -7,19 +9,11 @@ from .XDSL import XDSLReader, XDSLWriter
 from .XMLBeliefNetwork import XBNReader, XBNWriter
 from .XMLBIF import XMLBIFReader, XMLBIFWriter
 
-# Formats available to the models' `save` and `load` methods: format_name -> (Reader, Writer). The first format whose
-# writer supports a model class is that model's default format.
-FORMATS = {
-    "bif": (BIFReader, BIFWriter),
-    "net": (NETReader, NETWriter),
-    "uai": (UAIReader, UAIWriter),
-    "xmlbif": (XMLBIFReader, XMLBIFWriter),
-    "xdsl": (XDSLReader, XDSLWriter),
-    "xbn": (XBNReader, XBNWriter),
-    "json": (LGBNJSONReader, LGBNJSONWriter),
-}
-
 __all__ = [
+    "DagittyReader",
+    "DagittyWriter",
+    "LavaanReader",
+    "LavaanWriter",
     "XMLBIFReader",
     "XMLBIFWriter",
     "XBNReader",
@@ -36,5 +30,4 @@ __all__ = [
     "NETWriter",
     "LGBNJSONReader",
     "LGBNJSONWriter",
-    "FORMATS",
 ]
