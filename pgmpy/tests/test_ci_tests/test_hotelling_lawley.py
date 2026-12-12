@@ -1,4 +1,5 @@
 import numpy as np
+import pandas as pd
 import pytest
 
 from pgmpy.ci_tests import HotellingLawley
@@ -89,3 +90,15 @@ def test_hotelling_approx(pillai_data):
         test("X", "Y", ["Z1", "Z2", "Z3"])
         assert test.statistic_ >= 0.05
         assert test.p_value_ <= 0.05
+
+
+def test_hotellinglawley_keeps_small_pvalue():
+    rng = np.random.default_rng(0)
+    x = rng.normal(size=60)
+    data = pd.DataFrame({"X": x, "Y": x + rng.normal(scale=0.5, size=60)})
+
+    test = HotellingLawley(data=data)
+    test("X", "Y", [])
+
+    assert test.p_value_ > 0
+    assert test.p_value_ < 1e-15
