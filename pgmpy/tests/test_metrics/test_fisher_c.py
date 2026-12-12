@@ -74,16 +74,12 @@ def test_rmsea(models_and_data, model_name, graph_key, ndigits, expected_pval, e
     assert round(p_value, ndigits) == expected_pval
     assert round(rmsea, ndigits) == expected_rmsea
 
+
 def test_fisherc_keeps_small_pvalue():
     rng = np.random.default_rng(0)
     n_samples = 2000
     latent = (rng.random(n_samples) < 0.5).astype(int)
-    data = pd.DataFrame(
-        {
-            f"X{i}": np.where(rng.random(n_samples) < 0.9, latent, 1 - latent)
-            for i in range(10)
-        }
-    )
+    data = pd.DataFrame({f"X{i}": np.where(rng.random(n_samples) < 0.9, latent, 1 - latent) for i in range(10)})
     causal_graph = DAG()
     causal_graph.add_nodes_from(data.columns)
 
