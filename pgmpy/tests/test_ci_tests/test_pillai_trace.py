@@ -189,3 +189,15 @@ def test_pillai_bool_is_categorical_in_mixed_data():
     bool_test("G", "A", ["C"])
     category_test("G", "A", ["C"])
     assert bool_test.p_value_ == pytest.approx(category_test.p_value_, rel=1e-9)
+
+
+def test_pillaitrace_keeps_small_pvalue():
+    rng = np.random.default_rng(0)
+    x = rng.normal(size=60)
+    data = pd.DataFrame({"X": x, "Y": x + rng.normal(scale=0.5, size=60)})
+
+    test = PillaiTrace(data=data)
+    test("X", "Y", [])
+
+    assert test.p_value_ > 0
+    assert test.p_value_ < 1e-15
