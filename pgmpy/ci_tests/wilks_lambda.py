@@ -147,6 +147,6 @@ class WilksLambda(_ResidualMixin, BaseCITest):
 
         W_1g = W ** (1.0 / g)
         F_stat = ((1.0 - W_1g) * df2) / (W_1g * df1)
-        p_value = 1.0 - stats.f.cdf(F_stat, df1, df2)
+        p_value = stats.f.sf(F_stat, df1, df2)
 
         return _CITestResult(statistic=W, p_value=p_value, effect_size=1.0 - W ** (1.0 / s))
