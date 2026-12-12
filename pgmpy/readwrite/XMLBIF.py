@@ -427,10 +427,19 @@ class XMLBIFWriter(BaseWriter):
             else:
                 states = cpd.state_names[var]
 
+            seen_states = {}
             for state in states:
-                state_tag = etree.SubElement(self.variables[var], "OUTCOME")
                 self.variable_name = var  # Set the current variable name
-                state_tag.text = self._make_valid_state_name(state)
+                cleaned_state = self._make_valid_state_name(state)
+                if cleaned_state in seen_states:
+                    raise ValueError(
+                        f"State name collision for variable {var!r}: "
+                        f"states {seen_states[cleaned_state]!r} and {state!r} "
+                        f"both map to {cleaned_state!r} after XMLBIF cleaning."
+                    )
+                seen_states[cleaned_state] = state
+                state_tag = etree.SubElement(self.variables[var], "OUTCOME")
+                state_tag.text = cleaned_state
                 outcome_tag[var].append(state_tag)
         return outcome_tag
 
