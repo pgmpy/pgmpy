@@ -94,7 +94,7 @@ class FisherC(BaseUnsupervisedMetric):
         cis.loc[:, "p_value"] = cis.loc[:, "p_value"].clip(lower=1e-6)
 
         C = -2 * np.log(cis.loc[:, "p_value"]).sum()
-        p_value = 1 - stats.chi2.cdf(C, df=2 * cis.shape[0])
+        p_value = stats.chi2.sf(C, df=2 * cis.shape[0])
         rmsea = np.nan
 
         if self.compute_rmsea:
