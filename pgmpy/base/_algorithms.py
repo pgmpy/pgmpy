@@ -344,6 +344,51 @@ class _GraphAlgorithms:
             raise ValueError(f"Node {v} not in graph.")
         return v not in self.get_mconnected_nodes(u, conditioning_set=z)
 
+    def get_possible_dsep(self, node: Hashable) -> set[Hashable]:
+        """
+        Returns the Possible-D-SEP set of `node`.
+
+        A node is in Possible-D-SEP of `node` if a path joins the two on which every inner node is a collider or forms
+        a triangle with its two neighbors on the path. FCI searches its subsets for separating sets.
+
+        Parameters
+        ----------
+        node : Hashable
+            The node whose Possible-D-SEP set is returned.
+
+        Returns
+        -------
+        set
+            The Possible-D-SEP set, without `node`.
+
+        Examples
+        --------
+        >>> from pgmpy.base import PAG
+        >>> pag = PAG(edge_list=[("A", "B", "o>"), ("C", "B", "o>"), ("C", "D", "oo")])
+        >>> sorted(pag.get_possible_dsep(node="A"))
+        ['B', 'C']
+
+        References
+        ----------
+        - :footcite:t:`spirtes_glymour_scheines_2001`
+        """
+        possible_dsep = set(self.neighbors(node))
+        queue = deque()
+        for neighbor in self.neighbors(node):
+            queue.append((node, neighbor))
+        visited = set(queue)
+        while queue:
+            previous, current = queue.popleft()
+            for successor in self.neighbors(current):
+                if successor == previous or (current, successor) in visited:
+                    continue
+                if self.has_edge(u=previous, v=successor) or self.is_collider(u=previous, w=current, v=successor):
+                    visited.add((current, successor))
+                    queue.append((current, successor))
+                    possible_dsep.add(successor)
+        possible_dsep.discard(node)
+        return possible_dsep
+
     def get_proper_causal_path_nodes(
         self, exposures: Iterable[Hashable], outcomes: Iterable[Hashable]
     ) -> set[Hashable]:
@@ -657,4 +702,24 @@ class _GraphAlgorithms:
         for node in self.get_parents(v):
             if (node != u) and (not self.has_edge(u, node)):
                 return True
+        return False
+
+    def _has_uncovered_pd_path(self, source: Hashable, first: Hashable, target: Hashable) -> bool:
+        """
+        Whether an uncovered potentially directed path ``<source, first, ..., target>`` exists.
+
+        A path is potentially directed when no edge on it has an arrowhead at its start or a tail at its end, and
+        uncovered when no two nodes one apart on it are adjacent.
+        """
+        pd_edge_types = {"->", "-o", "o>", "oo"} & self.SUPPORTED_EDGE_TYPES
+        if first not in self.get_neighbors(node=source, edge_types=pd_edge_types):
+            return False
+        stack = [[source, first]]
+        while stack:
+            path = stack.pop()
+            if path[-1] == target:
+                return True
+            for node in self.get_neighbors(node=path[-1], edge_types=pd_edge_types):
+                if node not in path and not self.has_edge(u=path[-2], v=node):
+                    stack.append(path + [node])
         return False

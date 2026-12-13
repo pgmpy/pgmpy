@@ -4,7 +4,7 @@ from typing import TYPE_CHECKING
 from pgmpy.base._base import _CoreGraph
 
 if TYPE_CHECKING:
-    from pgmpy.base import DAG
+    from pgmpy.base import DAG, PAG
 
 
 class MAG(_CoreGraph):
@@ -42,6 +42,7 @@ class MAG(_CoreGraph):
     SUPPORTED_EDGE_TYPES = frozenset(["->", "<-", "<>", "--"])
     SUPPORTS_LATENTS = False
     SUPPORTS_INVISIBLE_EDGES = True
+    SUPPORTS_PARALLEL_EDGES = False
 
     def is_maximal(self) -> bool:
         """
@@ -112,6 +113,67 @@ class MAG(_CoreGraph):
         for role, variables in self.get_role_dict().items():
             admg.with_role(role=role, variables=variables, inplace=True)
         return admg.to_dag(latent_prefix=latent_prefix)
+
+    def to_pag(self) -> "PAG":
+        """
+        Returns the PAG of the Markov equivalence class of the MAG.
+
+        The PAG has the skeleton and the unshielded colliders of the MAG, and the other endpoints are oriented with
+        :meth:`pgmpy.base.PAG.apply_orientation_rules`. Rule 4 uses ``an({u, v}) \\ {u, v}`` as the separating set
+        of each non-adjacent pair ``u``, ``v``, which m-separates them in a MAG. The roles are kept.
+
+        Returns
+        -------
+        pgmpy.base.PAG
+            The PAG over the nodes of the MAG.
+
+        Raises
+        ------
+        NotImplementedError
+            If the MAG has undirected (selection) edges.
+
+        See Also
+        --------
+        pgmpy.base.ADMG.to_mag : The MAG of an ADMG, e.g. of the latent projection of a DAG.
+
+        Examples
+        --------
+        >>> from pgmpy.base import MAG
+        >>> mag = MAG(edge_list=[("A", "B", "->"), ("B", "C", "<>"), ("D", "C", "->")])
+        >>> sorted(mag.to_pag().get_edges(data=True))
+        [('A', 'B', 'o>'), ('B', 'C', '<>'), ('D', 'C', 'o>')]
+
+        References
+        ----------
+        - :footcite:t:`richardson_spirtes_2002`
+        - :footcite:t:`zhang_2008_completeness`
+        """
+        from pgmpy.base import PAG
+
+        if self.get_edges(data=False, edge_types={"--"}):
+            raise NotImplementedError("to_pag is not implemented for MAGs with undirected (selection) edges.")
+
+        # Step 1: Start from the skeleton with a circle at every endpoint, and keep the roles.
+        pag = PAG(edge_list=[(u, v, "oo") for u, v in self.get_edges(data=False)])
+        pag.add_nodes_from(nodes_for_adding=self.nodes())
+        for role, variables in self.get_role_dict().items():
+            pag.with_role(role=role, variables=variables, inplace=True)
+
+        # Step 2: Orient the unshielded colliders of the MAG.
+        colliders = []
+        for w in self.nodes():
+            for u, v in combinations(self.neighbors(w), 2):
+                if self.is_collider(u=u, w=w, v=v, shielded=False):
+                    colliders.append((u, v, w))
+        pag.orient_colliders(colliders=colliders, inplace=True)
+
+        # Step 3: Orient the remaining endpoints with the orientation rules.
+        separating_sets = {}
+        for u, v in combinations(self.nodes(), 2):
+            if not self.has_edge(u=u, v=v):
+                separating_sets[frozenset((u, v))] = tuple(self.get_ancestors(nodes=[u, v]) - {u, v})
+        pag.apply_orientation_rules(separating_sets=separating_sets, inplace=True)
+        return pag
 
     def lower_manipulation(self, X, inplace=False):
         """

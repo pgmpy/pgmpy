@@ -2,7 +2,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from pgmpy.base import PDAG
+from pgmpy.base import PAG, PDAG
 from pgmpy.causal_discovery import ExpertKnowledge
 
 
@@ -121,6 +121,13 @@ class TestExpertKnowledge:
         assert ("D", "C") in pdag.directed_edges
         # required E->F conflicts with existing F->E: warned and left as-is
         assert ("F", "E") in pdag.directed_edges
+
+        pag = PAG(edge_list=[("F", "E", "o>"), ("A", "B", "oo"), ("C", "D", "oo")])
+
+        with pytest.warns(UserWarning, match="Required edge E->F is absent or oppositely oriented"):
+            ek.apply_to(pag)
+
+        assert sorted(pag.get_edges(data=True)) == [("A", "B", "->"), ("D", "C", "o>"), ("F", "E", "o>")]
 
     def test_fit_without_data_resolves_declarative_knowledge(self):
         # forbidden/required/temporal knowledge needs no data, so fit() works without it.

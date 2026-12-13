@@ -2,7 +2,7 @@ from itertools import chain, combinations, permutations
 
 from sklearn.base import BaseEstimator
 
-from pgmpy.base import PDAG
+from pgmpy.base import PAG, PDAG
 from pgmpy.ci_tests import get_ci_test
 from pgmpy.utils._warnings import _warn_external
 
@@ -312,27 +312,28 @@ class ExpertKnowledge(BaseEstimator):
 
         return self
 
-    def apply_to(self, graph: PDAG) -> PDAG:
+    def apply_to(self, graph: PDAG | PAG) -> PDAG | PAG:
         """
         Orient the edges of ``graph`` according to the fitted expert knowledge.
 
         Uses the fitted ``forbidden_edges_`` and ``required_edges_`` attributes (set by
-        :meth:`fit`) to orient still-undirected edges of ``graph`` in place.
-        Required edges ``(u, v)`` are oriented ``u -> v``; forbidden edges ``(u, v)`` are
-        oriented away from the forbidden direction (``v -> u``). Edges that already
-        conflict with the learned structure are left unchanged and a warning is reported.
+        :meth:`fit`) to orient the undirected edges of a PDAG, or the circle endpoints of a PAG,
+        in place. Required edges ``(u, v)`` are oriented ``u -> v``; forbidden edges ``(u, v)`` are
+        oriented away from the forbidden direction: ``v -> u`` in a PDAG, and an arrowhead at ``u``
+        in a PAG. Edges that already conflict with the learned structure are left unchanged and a
+        warning is reported.
 
         This method does not mutate the expert knowledge object; temporal constraints are
         already resolved into ``forbidden_edges_`` by :meth:`fit`.
 
         Parameters
         ----------
-        graph : pgmpy.base.PDAG
-            A partial DAG with directed and undirected edges. Modified in place.
+        graph : pgmpy.base.PDAG or pgmpy.base.PAG
+            A partial DAG with directed and undirected edges, or a PAG. Modified in place.
 
         Returns
         -------
-        graph : pgmpy.base.PDAG
+        graph : pgmpy.base.PDAG or pgmpy.base.PAG
             The same graph instance, after edge orientation.
 
         Warns
@@ -346,20 +347,35 @@ class ExpertKnowledge(BaseEstimator):
         ----------
         - :footcite:t:`ankan_textor_2023`
         """
+        # Step 1: Put an arrowhead at u on each forbidden edge (u, v) that is not oriented at u yet.
         for u, v in self.forbidden_edges_:
-            if graph.has_edge(u, v, "--"):
-                graph.orient_undirected_edge(v, u, inplace=True)
-            elif graph.has_edge(u, v, "->"):
+            if isinstance(graph, PAG):
+                is_unoriented = graph.has_edge(u=u, v=v) and graph.get_marker(u=v, v=u) == "o"
+                is_present = graph.has_edge(u=u, v=v) and graph.get_marker(u=v, v=u) == "-"
+            else:
+                is_unoriented = graph.has_edge(u=u, v=v, edge_type="--")
+                is_present = graph.has_edge(u=u, v=v, edge_type="->")
+            if is_unoriented:
+                graph.set_marker(u=v, v=u, marker=">")
+            elif is_present:
                 _warn_external(
                     f"Forbidden edge {u}->{v} is present in the learned structure. "
                     "The forbidden-edge constraint is not enforced; the edge is left unchanged.",
                     UserWarning,
                 )
 
+        # Step 2: Orient each required edge (u, v) as u -> v, unless the graph already rules it out.
         for u, v in self.required_edges_:
-            if graph.has_edge(u, v, "--"):
-                graph.orient_undirected_edge(u, v, inplace=True)
-            elif graph.has_edge(u, v, "->") is False:
+            if isinstance(graph, PAG):
+                is_orientable = (
+                    graph.has_edge(u=u, v=v) and graph.get_marker(u=v, v=u) != ">" and graph.get_marker(u=u, v=v) != "-"
+                )
+            else:
+                is_orientable = graph.has_edge(u=u, v=v, edge_type="--") or graph.has_edge(u=u, v=v, edge_type="->")
+            if is_orientable:
+                graph.set_marker(u=v, v=u, marker="-")
+                graph.set_marker(u=u, v=v, marker=">")
+            else:
                 _warn_external(
                     f"Required edge {u}->{v} is absent or oppositely oriented in the learned structure. "
                     "The required-edge constraint is not enforced; "

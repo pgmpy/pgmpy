@@ -339,6 +339,34 @@ class TestGraphAlgorithmMixin:
         with pytest.raises(ValueError, match="not in graph"):
             core.is_mseparated("A", "Q")
 
+    def test_get_possible_dsep(self):
+        # Expected sets from pcalg 2.7.11: qreach(x, amat) for every node x.
+        graph = _CoreGraph(
+            edge_list=[
+                ("A", "B", "o>"),
+                ("C", "B", "o>"),
+                ("C", "D", "oo"),
+                ("A", "E", "oo"),
+                ("A", "F", "oo"),
+                ("E", "F", "oo"),
+                ("E", "G", "oo"),
+                ("F", "G", "oo"),
+                ("G", "H", "oo"),
+            ]
+        )
+        expected = {
+            "A": {"B", "C", "E", "F", "G"},
+            "B": {"A", "C"},
+            "C": {"A", "B", "D"},
+            "D": {"C"},
+            "E": {"A", "F", "G"},
+            "F": {"A", "E", "G"},
+            "G": {"A", "E", "F", "H"},
+            "H": {"G"},
+        }
+        for node, possible_dsep in expected.items():
+            assert graph.get_possible_dsep(node=node) == possible_dsep
+
     def test_check_new_unshielded_collider(self):
         graph = _CoreGraph()
 
