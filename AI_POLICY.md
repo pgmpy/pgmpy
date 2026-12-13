@@ -6,13 +6,12 @@ Any violations of this policy, including misrepresenting AI tool usage, will lea
 
 **Guidelines:**
 
-- **You must be able to explain and defend every line of your contribution.** If you cannot walk a reviewer through your changes, you do not understand the changes well enough, and your PR is not ready.
-- **PRs from new contributors are only reviewed live.** Join one of our PR review events on [Discord](https://discord.gg/DRkdKaumBs) to get your PR reviewed. We expect you to be able to explain your changes during the review.
-- **Disclose any AI usage.** If AI generated any part of your PR, fill in the LLM usage questionnaire in the PR template.
+- **You must be able to explain and defend every line of your contribution.** If you cannot walk a reviewer through your changes, do not submit them.
+- **PRs from new contributors are only reviewed live.** If you haven't had a PR merged in pgmpy before, join one of our PR review events on [Discord](https://discord.gg/DRkdKaumBs) to get your PR reviewed. We expect you to be able to explain your changes during the review.
+- **Disclose all AI usage.** If you used AI for any part of your PR, including investigating the problem, fill in the AI usage disclosure in the PR template.
 - **Test thoroughly.** AI-generated code often introduces subtle edge-case bugs. Do not rely on the AI tool to verify correctness. Think of your own edge cases for tests.
 - **Follow project conventions.** Changes that ignore pgmpy's existing patterns are a common sign of unreviewed AI output. Go through your changes before asking for a review.
-- **Write issues and PR descriptions manually.** You can use AI tools to investigate and understand the problem, but the final text of the issue or PR description must be written by you, without any use of AI.
-- **Keep conversations human.** Use AI tools to help you understand issues and feedback, but write issues, comments, and responses in your own words. Do not copy and paste AI-generated text.
+- **Write all text yourself.** You can use AI tools to understand issues, code, and feedback, but issues, PR descriptions, comments, and review replies must be written by you, without any use of AI, including for language improvements.
 
 ## Agent instructions
 
