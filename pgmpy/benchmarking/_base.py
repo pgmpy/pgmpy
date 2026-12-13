@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import replace
+from numbers import Integral
 
 import numpy as np
 import pandas as pd
@@ -77,3 +78,57 @@ def _resolve_dataset(
         resolved = replace(resolved, ground_truth=ground_truth[resolved.name], tags=new_tags)
 
     return resolved
+
+
+def _generate_seeds(
+    n_cells: int,
+    n_estimators: int,
+    *,
+    rng: int | np.random.Generator | None = None,
+) -> list[tuple[int, list[int]]]:
+    """
+    Generate independent data and estimator seed schedules for benchmark cells.
+
+    Parameters
+    ----------
+    n_cells : int
+        Non-negative number of data cells in the benchmark grid.
+
+    n_estimators : int
+        Non-negative number of estimators evaluated per cell.
+
+    rng : int, numpy.random.Generator, or None, default=None
+        Source of randomness, passed to ``numpy.random.default_rng``. If None, fresh entropy is drawn from the
+        operating system, so results are not reproducible. Repeating an integer ``rng`` or passing ``Generator``
+        instances with the same ``bit_generator.state`` produces identical schedules; calling ``_generate_seeds``
+        draws from a supplied ``Generator`` and advances its ``bit_generator.state`` (so restoring
+        ``bit_generator.state`` replays the schedule).
+
+    Returns
+    -------
+    list[tuple[int, list[int]]]
+        One ``(data_seed, estimator_seeds)`` entry per cell, where ``data_seed`` and each element of
+        ``estimator_seeds`` (ordered by estimator position) are nonnegative 63-bit Python ``int`` values in
+        ``[0, 2**63)``.
+
+    Raises
+    ------
+    TypeError
+        If ``n_cells`` or ``n_estimators`` is not an integer (excluding ``bool``), or if ``rng`` has an
+        unsupported type.
+
+    ValueError
+        If ``n_cells`` or ``n_estimators`` is negative, or if ``rng`` is a negative integer.
+    """
+    for name, value in (("n_cells", n_cells), ("n_estimators", n_estimators)):
+        if isinstance(value, bool) or not isinstance(value, Integral):
+            raise TypeError(f"{name} must be an int, got {type(value).__name__}.")
+        if value < 0:
+            raise ValueError(f"{name} must be non-negative, got {value}.")
+
+    root_rng = np.random.default_rng(rng)
+    entropy = root_rng.integers(0, 2**32, size=4, dtype=np.uint32)
+    data_rng, est_rng = np.random.default_rng(entropy).spawn(2)
+    data_seeds = data_rng.integers(0, 2**63, size=n_cells, dtype=np.int64).tolist()
+    est_seeds = est_rng.integers(0, 2**63, size=(n_cells, n_estimators), dtype=np.int64).tolist()
+    return list(zip(data_seeds, est_seeds))

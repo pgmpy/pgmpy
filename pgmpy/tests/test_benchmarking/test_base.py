@@ -3,7 +3,7 @@ import pandas as pd
 import pytest
 
 from pgmpy.base import DAG
-from pgmpy.benchmarking._base import _resolve_dataset
+from pgmpy.benchmarking._base import _generate_seeds, _resolve_dataset
 from pgmpy.datasets._base import Dataset
 from pgmpy.datasets.anm import AdditiveNoiseModel
 
@@ -125,3 +125,96 @@ class TestBenchmarkDatasetResolution:
         ]:
             with pytest.raises(TypeError, match=f"got {received}"):
                 _resolve_dataset(bad_input)
+
+
+class TestBenchmarkSeedGeneration:
+    def test_generate_seeds_schedule_invariants(self):
+        schedule = _generate_seeds(4, 3, rng=42)
+        assert schedule == _generate_seeds(4, 3, rng=42)
+
+        gen1 = np.random.default_rng(42)
+        gen2 = np.random.default_rng(42)
+        schedule_gen = _generate_seeds(4, 3, rng=gen1)
+        assert schedule_gen == _generate_seeds(4, 3, rng=gen2)
+        assert schedule_gen == schedule
+        assert _generate_seeds(4, 3, rng=gen1) != schedule_gen
+
+        used_gen = np.random.default_rng(42)
+        used_gen.random(100)
+        saved_state = used_gen.bit_generator.state
+        used_schedule = _generate_seeds(4, 3, rng=used_gen)
+        assert used_schedule != schedule
+        used_gen.bit_generator.state = saved_state
+        assert _generate_seeds(4, 3, rng=used_gen) == used_schedule
+
+        assert len(schedule) == 4
+        for data_seed, est_seeds in schedule:
+            assert type(data_seed) is int
+            assert 0 <= data_seed < 2**63
+            assert isinstance(est_seeds, list)
+            assert len(est_seeds) == 3
+            assert all(type(seed) is int and 0 <= seed < 2**63 for seed in est_seeds)
+
+        data_seeds = [data_seed for data_seed, _ in schedule]
+        assert len(set(data_seeds)) == 4
+        assert len({seed for _, est_seeds in schedule for seed in est_seeds}) == 12
+
+        wider = _generate_seeds(4, 6, rng=42)
+        assert [data_seed for data_seed, _ in wider] == data_seeds
+        assert all(len(est_seeds) == 6 for _, est_seeds in wider)
+
+        other = _generate_seeds(4, 3, rng=43)
+        assert other != schedule
+        assert [data_seed for data_seed, _ in other] != data_seeds
+
+        unseeded = _generate_seeds(2, 2, rng=None)
+        assert len(unseeded) == 2
+        for data_seed, est_seeds in unseeded:
+            assert type(data_seed) is int
+            assert 0 <= data_seed < 2**63
+            assert len(est_seeds) == 2
+            assert all(type(seed) is int and 0 <= seed < 2**63 for seed in est_seeds)
+
+        assert _generate_seeds(0, 3, rng=42) == []
+        zero_est = _generate_seeds(4, 0, rng=42)
+        assert [data_seed for data_seed, _ in zero_est] == data_seeds
+        assert all(est_seeds == [] for _, est_seeds in zero_est)
+
+        for bad_cells, bad_est in [(True, 2), (2, False), (1.5, 2), (2, "2")]:
+            with pytest.raises(TypeError):
+                _generate_seeds(bad_cells, bad_est, rng=42)
+
+        for bad_cells, bad_est in [(-1, 2), (2, -1)]:
+            with pytest.raises(ValueError):
+                _generate_seeds(bad_cells, bad_est, rng=42)
+
+        with pytest.raises(ValueError):
+            _generate_seeds(2, 2, rng=-1)
+        for bad_rng in [1.5, "bad"]:
+            with pytest.raises(TypeError):
+                _generate_seeds(2, 2, rng=bad_rng)
+
+    def test_generate_seeds_with_resolve_dataset(self):
+        schedule = _generate_seeds(2, 2, rng=42)
+        seed0, _ = schedule[0]
+        seed1, _ = schedule[1]
+
+        ds0 = _resolve_dataset("linear_gaussian", n_samples=50, rng=seed0)
+        ds1 = _resolve_dataset("linear_gaussian", n_samples=50, rng=seed1)
+        assert not ds0.data.equals(ds1.data)
+
+        replayed = _resolve_dataset("linear_gaussian", n_samples=50, rng=seed0)
+        pd.testing.assert_frame_equal(replayed.data, ds0.data)
+        assert set(replayed.ground_truth.nodes()) == set(ds0.ground_truth.nodes())
+        assert set(replayed.ground_truth.edges()) == set(ds0.ground_truth.edges())
+
+        sim = AdditiveNoiseModel(n_nodes=5, rng=1)
+        ds_sim0 = _resolve_dataset(sim, n_samples=50, rng=seed0)
+        ds_sim1 = _resolve_dataset(sim, n_samples=50, rng=seed1)
+        pd.testing.assert_frame_equal(ds_sim0.data, ds_sim1.data)
+        pd.testing.assert_frame_equal(ds_sim0.data, sim.load_dataframe(n_samples=50))
+        assert set(ds_sim0.ground_truth.edges()) == set(sim.load_ground_truth().edges())
+
+        sim_other = AdditiveNoiseModel(n_nodes=5, rng=2)
+        ds_other = _resolve_dataset(sim_other, n_samples=50, rng=seed0)
+        assert not ds_other.data.equals(ds_sim0.data)
