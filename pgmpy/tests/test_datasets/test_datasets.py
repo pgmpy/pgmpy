@@ -4,6 +4,7 @@ import pytest
 from pgmpy.base import DAG
 from pgmpy.causal_discovery import ExpertKnowledge
 from pgmpy.datasets import list_datasets, load_dataset
+from pgmpy.datasets.sachs import SachsMixed
 
 ALL_DATASETS = [
     "abalone_continuous",
@@ -95,6 +96,10 @@ def test_load_dataset():
 
         if dataset.tags["has_missing_data"]:
             assert dataset.data.isna().any().any()
+
+    assert "sachs_mixed" in list_datasets(has_expert_knowledge=True)
+    proteins = SachsMixed.load_expert_knowledge().temporal_order[1]
+    assert proteins == list(load_dataset("sachs_discrete").data.columns)
 
 
 def test_load_covariance_dataset():
