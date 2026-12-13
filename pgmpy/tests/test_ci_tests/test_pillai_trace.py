@@ -1,6 +1,7 @@
 import numpy as np
 import pandas as pd
 import pytest
+from scipy import stats
 from sklearn.linear_model import LinearRegression
 
 from pgmpy.ci_tests import PillaiTrace
@@ -191,7 +192,7 @@ def test_pillai_bool_is_categorical_in_mixed_data():
     assert bool_test.p_value_ == pytest.approx(category_test.p_value_, rel=1e-9)
 
 
-def test_pillaitrace_keeps_small_pvalue():
+def test_pillaitrace_pvalue_matches_reference():
     rng = np.random.default_rng(0)
     x = rng.normal(size=60)
     data = pd.DataFrame({"X": x, "Y": x + rng.normal(scale=0.5, size=60)})
@@ -199,5 +200,8 @@ def test_pillaitrace_keeps_small_pvalue():
     test = PillaiTrace(data=data)
     test("X", "Y", [])
 
-    assert test.p_value_ > 0
-    assert test.p_value_ < 1e-15
+    df1, df2 = 1, len(data) - 2
+    f_stat = (test.statistic_ / df1) * (df2 / (1 - test.statistic_))
+    expected = stats.f.sf(f_stat, df1, df2)
+
+    assert test.p_value_ == pytest.approx(expected, rel=1e-12, abs=0)
