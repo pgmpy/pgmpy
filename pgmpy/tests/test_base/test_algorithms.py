@@ -378,6 +378,36 @@ class TestGraphAlgorithmMixin:
         assert graph.has_uncovered_pd_path(source="A", first="B", target="D") is False
         assert graph.has_uncovered_pd_path(source="A", first="C", target="D") is True
 
+        # Only a non-simple uncovered walk <A, B, C, D, E, B, F, T> exists (A-F covers <A, B, F>): must return False.
+        walk_only = _CoreGraph(
+            edge_list=[
+                ("A", "B", "oo"),
+                ("B", "C", "oo"),
+                ("C", "D", "oo"),
+                ("D", "E", "oo"),
+                ("E", "B", "oo"),
+                ("B", "F", "oo"),
+                ("F", "T", "oo"),
+                ("A", "F", "oo"),
+            ]
+        )
+        assert walk_only.has_uncovered_pd_path(source="A", first="B", target="T") is False
+
+        # Chain of 30 uncovered diamonds with an unreachable target finishes in polynomial time.
+        diamond_edges = []
+        for i in range(30):
+            diamond_edges.extend(
+                [
+                    (f"V{i}", f"A{i}", "oo"),
+                    (f"V{i}", f"B{i}", "oo"),
+                    (f"A{i}", f"V{i + 1}", "oo"),
+                    (f"B{i}", f"V{i + 1}", "oo"),
+                ]
+            )
+        diamonds = _CoreGraph(edge_list=diamond_edges)
+        diamonds.add_node("T")
+        assert diamonds.has_uncovered_pd_path(source="V0", first="A0", target="T") is False
+
     def test_check_new_unshielded_collider(self):
         graph = _CoreGraph()
 

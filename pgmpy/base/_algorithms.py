@@ -661,14 +661,17 @@ class _GraphAlgorithms:
         pd_edge_types = {"->", "-o", "o>", "oo"} & self.SUPPORTED_EDGE_TYPES
         if first not in self.get_neighbors(node=source, edge_types=pd_edge_types):
             return False
-        stack = [[source, first]]
-        while stack:
-            path = stack.pop()
+        queue = deque([[source, first]])
+        visited = {(source, first)}
+        while queue:
+            path = queue.popleft()
             if path[-1] == target:
                 return True
             for node in self.get_neighbors(node=path[-1], edge_types=pd_edge_types):
-                if node not in path and not self.has_edge(u=path[-2], v=node):
-                    stack.append(path + [node])
+                edge = (path[-1], node)
+                if node not in path and edge not in visited and not self.has_edge(u=path[-2], v=node):
+                    visited.add(edge)
+                    queue.append(path + [node])
         return False
 
     def get_topological_order(self) -> list[Hashable]:

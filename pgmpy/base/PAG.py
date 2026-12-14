@@ -100,7 +100,9 @@ class PAG(_CoreGraph):
             # Step 2: Rule 2. If a -> b *-> c or a *-> b -> c, and a *-o c, orient a *-o c as a *-> c.
             for a in pag.nodes():
                 for c in list(pag.neighbors(a)):
-                    if pag.get_marker(u=a, v=c) != "o":
+                    if pag.get_marker(u=a, v=c) != "o" or (
+                        pag.get_marker(u=c, v=a) == "-" and pag.has_path(source=c, target=a, edge_types="->")
+                    ):
                         continue
                     for b in pag.neighbors(a):
                         if b == c or not pag.has_edge(u=b, v=c):
@@ -116,7 +118,9 @@ class PAG(_CoreGraph):
             #         as d *-> b.
             for d in pag.nodes():
                 for b in list(pag.neighbors(d)):
-                    if pag.get_marker(u=d, v=b) != "o":
+                    if pag.get_marker(u=d, v=b) != "o" or (
+                        pag.get_marker(u=b, v=d) == "-" and pag.has_path(source=b, target=d, edge_types="->")
+                    ):
                         continue
                     candidates = []
                     for a in pag.neighbors(d):
@@ -144,7 +148,7 @@ class PAG(_CoreGraph):
                             continue
 
                         # Step 4.1: Search back from a, through colliders that are parents of c, for the nearest
-                        #           node d that is not adjacent to c.
+                        #           node d that is not adjacent to c and has a recorded separating set.
                         start = None
                         visited = {a, b, c}
                         queue = deque()
@@ -154,7 +158,8 @@ class PAG(_CoreGraph):
                         while queue and start is None:
                             successor, d = queue.popleft()
                             if not pag.has_edge(u=d, v=c):
-                                start = d
+                                if frozenset((d, c)) in separating_sets:
+                                    start = d
                             elif pag.has_edge(u=d, v=c, edge_type="->") and pag.get_marker(u=successor, v=d) == ">":
                                 visited.add(d)
                                 for predecessor in pag.neighbors(d):
@@ -162,7 +167,7 @@ class PAG(_CoreGraph):
                                         queue.append((d, predecessor))
 
                         # Step 4.2: Orient the edges at b using the separating set of d and c.
-                        if start is None or frozenset((start, c)) not in separating_sets:
+                        if start is None:
                             continue
                         if b in separating_sets[frozenset((start, c))]:
                             if pag.has_path(source=c, target=b, edge_types="->"):
@@ -171,18 +176,20 @@ class PAG(_CoreGraph):
                             pag.set_marker(u=b, v=c, marker=">")
                         else:
                             pag.set_marker(u=a, v=b, marker=">")
-                            pag.set_marker(u=c, v=b, marker=">")
                             pag.set_marker(u=b, v=c, marker=">")
+                            pag.set_marker(u=c, v=b, marker=">")
                         changed = True
                         break
 
-            # Step 5: Rule 8. If a -> b -> c and a o-> c, orient a o-> c as a -> c.
+            # Step 5: Rule 8. If a -> b -> c or a -o b -> c, and a o-> c, orient a o-> c as a -> c.
             for a in pag.nodes():
                 for c in list(pag.neighbors(a)):
-                    if not pag.has_edge(u=a, v=c, edge_type="o>"):
+                    if not pag.has_edge(u=a, v=c, edge_type="o>") or pag.has_path(source=c, target=a, edge_types="->"):
                         continue
                     for b in pag.neighbors(a):
-                        if pag.get_marker(u=b, v=a) == "-" and pag.has_edge(u=b, v=c, edge_type="->"):
+                        if (pag.has_edge(u=a, v=b, edge_type="->") or pag.has_edge(u=a, v=b, edge_type="-o")) and (
+                            pag.has_edge(u=b, v=c, edge_type="->")
+                        ):
                             pag.set_marker(u=c, v=a, marker="-")
                             changed = True
                             break

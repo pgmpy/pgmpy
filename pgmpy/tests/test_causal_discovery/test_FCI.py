@@ -1,9 +1,29 @@
 import numpy as np
 import pandas as pd
 import pytest
+from sklearn.utils.estimator_checks import parametrize_with_checks
 
 from pgmpy.base import DAG, PAG
 from pgmpy.causal_discovery import FCI, ExpertKnowledge
+
+
+def expected_failed_checks(estimator):
+    return {
+        "check_fit_score_takes_y": "Causal discovery estimators do not take y parameter in score method.",
+        "check_n_features_in_after_fitting": (
+            "Failing for score method (not for fit) because no default metric supports PAG."
+        ),
+        "check_pipeline_consistency": "Calls score(X), which has no default unsupervised metric supporting PAG.",
+    }
+
+
+@parametrize_with_checks(
+    [FCI(show_progress=False)],
+    expected_failed_checks=expected_failed_checks,
+)
+def test_fci_compatibility(estimator, check):
+    check(estimator)
+
 
 COLOMBO_EXAMPLE_2 = [
     ("X3", "X2"),
@@ -122,3 +142,22 @@ def test_fit_expert_knowledge(expert_knowledge, expected):
 
     assert sorted(fci.causal_graph_.get_edges(data=True)) == expected
     assert list(fci.causal_graph_.nodes()) == ["X", "Y", "Z"]
+
+
+def test_orient_rule_validation_and_cyclic_expert_knowledge():
+    rng = np.random.default_rng(0)
+    x = rng.normal(size=200)
+    y = x + rng.normal(size=200)
+    z = y + rng.normal(size=200)
+    data = pd.DataFrame({"X": x, "Y": y, "Z": z})
+
+    with pytest.raises(ValueError, match="orient_rule"):
+        FCI(ci_test="fisher_z", orient_rule="invalid", show_progress=False).fit(data)
+
+    with pytest.raises(ValueError, match="BaseCITest"):
+        _fit_oracle(edges=[("X", "Y"), ("Y", "Z")], latents=set(), orient_rule="pvalue")
+
+    ek = ExpertKnowledge(required_edges=[("X", "Y"), ("Y", "Z"), ("Z", "X")])
+    with pytest.warns(UserWarning, match="directed cycle"):
+        fci = FCI(ci_test="fisher_z", expert_knowledge=ek, show_progress=False).fit(data)
+    assert not fci.causal_graph_.has_directed_cycle()

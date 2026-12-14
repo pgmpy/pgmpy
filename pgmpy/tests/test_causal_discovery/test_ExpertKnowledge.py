@@ -129,6 +129,27 @@ class TestExpertKnowledge:
 
         assert sorted(pag.get_edges(data=True)) == [("A", "B", "->"), ("D", "C", "o>"), ("F", "E", "o>")]
 
+        # Cycle-creating required/forbidden constraints warn and leave the edge completely unchanged.
+        pag_req_cycle = PAG(edge_list=[("A", "B", "oo"), ("B", "C", "->"), ("C", "A", "->")])
+        with pytest.warns(UserWarning, match="directed cycle"):
+            ExpertKnowledge(required_edges=[("A", "B")]).fit().apply_to(pag_req_cycle)
+        assert sorted(pag_req_cycle.get_edges(data=True)) == [("A", "B", "oo"), ("B", "C", "->"), ("C", "A", "->")]
+
+        pag_forb_cycle = PAG(edge_list=[("A", "B", "o-"), ("A", "C", "->"), ("C", "B", "->")])
+        with pytest.warns(UserWarning, match="directed cycle"):
+            ExpertKnowledge(forbidden_edges=[("A", "B")]).fit().apply_to(pag_forb_cycle)
+        assert sorted(pag_forb_cycle.get_edges(data=True)) == [("A", "B", "o-"), ("A", "C", "->"), ("C", "B", "->")]
+
+        pdag_forb_cycle = PDAG(edge_list=[("A", "B", "--"), ("A", "C", "->"), ("C", "B", "->")])
+        with pytest.warns(UserWarning, match="directed cycle"):
+            ExpertKnowledge(forbidden_edges=[("A", "B")]).fit().apply_to(pdag_forb_cycle)
+        assert sorted(pdag_forb_cycle.get_edges(data=True)) == [("A", "B", "--"), ("A", "C", "->"), ("C", "B", "->")]
+
+        pdag_req_cycle = PDAG(edge_list=[("A", "B", "--"), ("B", "C", "->"), ("C", "A", "->")])
+        with pytest.warns(UserWarning, match="directed cycle"):
+            ExpertKnowledge(required_edges=[("A", "B")]).fit().apply_to(pdag_req_cycle)
+        assert sorted(pdag_req_cycle.get_edges(data=True)) == [("A", "B", "--"), ("B", "C", "->"), ("C", "A", "->")]
+
     def test_fit_without_data_resolves_declarative_knowledge(self):
         # forbidden/required/temporal knowledge needs no data, so fit() works without it.
         ek = ExpertKnowledge(

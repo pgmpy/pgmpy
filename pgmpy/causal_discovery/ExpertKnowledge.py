@@ -339,9 +339,10 @@ class ExpertKnowledge(BaseEstimator):
         Warns
         -----
         UserWarning
-            If a forbidden directed edge is already present, or a required edge
-            is absent or oppositely oriented. The conflicting constraint is not
-            enforced; the graph is not modified for that constraint.
+            If a forbidden directed edge is already present, a required edge is
+            absent or oppositely oriented, or enforcing a constraint would create
+            a directed cycle. The conflicting constraint is not enforced; the
+            graph is not modified for that constraint.
 
         References
         ----------
@@ -356,7 +357,14 @@ class ExpertKnowledge(BaseEstimator):
                 is_unoriented = graph.has_edge(u=u, v=v, edge_type="--")
                 is_present = graph.has_edge(u=u, v=v, edge_type="->")
             if is_unoriented:
-                graph.set_marker(u=v, v=u, marker=">")
+                if graph.get_marker(u=u, v=v) == "-" and graph.has_path(source=u, target=v, edge_types="->"):
+                    _warn_external(
+                        f"Forbidden edge {u}->{v} cannot be oriented away without creating a directed cycle. "
+                        "The forbidden-edge constraint is not enforced; the edge is left unchanged.",
+                        UserWarning,
+                    )
+                else:
+                    graph.set_marker(u=v, v=u, marker=">")
             elif is_present:
                 _warn_external(
                     f"Forbidden edge {u}->{v} is present in the learned structure. "
@@ -373,8 +381,15 @@ class ExpertKnowledge(BaseEstimator):
             else:
                 is_orientable = graph.has_edge(u=u, v=v, edge_type="--") or graph.has_edge(u=u, v=v, edge_type="->")
             if is_orientable:
-                graph.set_marker(u=v, v=u, marker="-")
-                graph.set_marker(u=u, v=v, marker=">")
+                if graph.has_path(source=v, target=u, edge_types="->"):
+                    _warn_external(
+                        f"Required edge {u}->{v} would create a directed cycle in the learned structure. "
+                        "The required-edge constraint is not enforced; the edge is left unchanged.",
+                        UserWarning,
+                    )
+                else:
+                    graph.set_marker(u=v, v=u, marker="-")
+                    graph.set_marker(u=u, v=v, marker=">")
             else:
                 _warn_external(
                     f"Required edge {u}->{v} is absent or oppositely oriented in the learned structure. "
