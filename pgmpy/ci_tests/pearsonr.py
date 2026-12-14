@@ -58,6 +58,8 @@ class Pearsonr(BaseCITest):
         The p-value for the test. Set after calling the test.
     effect_size_ : float
         Absolute partial correlation. Set after calling the test.
+    dof_ : int
+        Degrees of freedom, :math:`n - |Z| - 2`. Set after calling the test.
 
     References
     ----------
@@ -96,11 +98,10 @@ class Pearsonr(BaseCITest):
         """
         coef = self._regression.partial_correlation(X=Z, y=[X, Y])[0, 1]
         dof = self.data.shape[0] - len(Z) - 2
-        attributes = {"dof_": dof} if len(Z) > 0 else {}
         if dof <= 0:
-            return _CITestResult(statistic=coef, p_value=1.0, effect_size=abs(coef), attributes=attributes)
+            return _CITestResult(statistic=coef, p_value=1.0, effect_size=abs(coef), attributes={"dof_": dof})
 
         t_statistic = coef * np.sqrt(dof / (1 - coef**2))
         p_value = 2 * special.stdtr(dof, -abs(t_statistic))
 
-        return _CITestResult(statistic=coef, p_value=p_value, effect_size=abs(coef), attributes=attributes)
+        return _CITestResult(statistic=coef, p_value=p_value, effect_size=abs(coef), attributes={"dof_": dof})

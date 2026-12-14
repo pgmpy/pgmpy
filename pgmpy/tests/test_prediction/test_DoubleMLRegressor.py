@@ -7,6 +7,7 @@ from sklearn.utils.estimator_checks import parametrize_with_checks
 
 from pgmpy.base.DAG import DAG
 from pgmpy.prediction.DoubleMLRegressor import DoubleMLRegressor
+from pgmpy.readwrite import DagittyReader
 
 
 @pytest.fixture
@@ -125,7 +126,7 @@ def test_no_adjustment_variables():
     """Test case where there are no adjustment variables (no confounders)."""
     # Create simple DAG D -> Y with no adjustments
     # Use small simulation via dagitty to create data
-    lgbn = DAG.from_dagitty("dag { D -> Y [beta=0.6] }")
+    lgbn = DagittyReader(string="dag { D -> Y [beta=0.6] }").read()
     data = lgbn.simulate(n_samples=200, rng=42)
 
     dag = DAG(ebunch=[("D", "Y")], roles={"exposures": "D", "outcomes": "Y", "adjustment": []})
@@ -147,9 +148,9 @@ def test_no_adjustment_variables():
 
 def test_multiple_adjustment_variables_and_noise_columns():
     """Test with multiple adjustment variables and extra noise columns in X."""
-    lgbn = DAG.from_dagitty(
-        "dag { U1 -> X [beta=0.3] U1 -> Y [beta=0.2] U2 -> X [beta=0.3] U2 -> Y [beta=0.4] X -> Y [beta=0.6] }"
-    )
+    lgbn = DagittyReader(
+        string="dag { U1 -> X [beta=0.3] U1 -> Y [beta=0.2] U2 -> X [beta=0.3] U2 -> Y [beta=0.4] X -> Y [beta=0.6] }"
+    ).read()
     data = lgbn.simulate(n_samples=300, rng=42)
     # add unrelated noise columns
     rng = np.random.RandomState(42)
@@ -293,9 +294,9 @@ def test_dag_roles_validation_and_pretreatment_support():
 def test_doubleml_recovers_theta_with_RF():
     """Use pgmpy DAG + simulator to generate linear-Gaussian data and check theta recovery."""
 
-    lgbn = DAG.from_dagitty(
-        "dag { U1 -> X [beta=0.3] U1 -> Y [beta=0.2] U2 -> X [beta=0.3] U2 -> Y [beta=0.4] X -> Y [beta=0.6] }"
-    )
+    lgbn = DagittyReader(
+        string="dag { U1 -> X [beta=0.3] U1 -> Y [beta=0.2] U2 -> X [beta=0.3] U2 -> Y [beta=0.4] X -> Y [beta=0.6] }"
+    ).read()
 
     data = lgbn.simulate(1000, rng=42)  # returns a pandas DataFrame
 
@@ -331,8 +332,8 @@ def test_doubleml_recovers_theta_with_RF():
 def test_doubleml_recovers_theta_high_dim():
     """Use pgmpy DAG + simulator to generate linear-Gaussian data and check theta recovery in high-dim setting."""
 
-    dag = DAG.from_dagitty(
-        """dag { D -> Y [beta=0.6]
+    dag = DagittyReader(
+        string="""dag { D -> Y [beta=0.6]
                Z1 -> D [beta=0.4]
                Z1 -> Y [beta=0.6]
                Z2 -> D [beta=-0.3]
@@ -353,7 +354,7 @@ def test_doubleml_recovers_theta_high_dim():
                Z9 -> Y [beta=0.2]
                Z10 -> D [beta=-0.3]
                Z10 -> Y [beta=0.1]}"""
-    )
+    ).read()
 
     data = dag.simulate(10000, rng=42)
 

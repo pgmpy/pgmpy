@@ -55,3 +55,13 @@ Unsupervised Metrics
 --------------------
 
 .. pgmpy-tags:: unsupervised_metric
+
+File Readers
+------------
+
+.. pgmpy-tags:: reader
+
+File Writers
+------------
+
+.. pgmpy-tags:: writer

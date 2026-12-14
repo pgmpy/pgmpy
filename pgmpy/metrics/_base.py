@@ -45,11 +45,15 @@ class BaseSupervisedMetric(BaseObject):
         if not isinstance(est_causal_graph, supported_graph_types):
             raise ValueError(
                 f"The est_causal_graph must be one of the following types: {supported_graph_types}, "
-                f"but got {type(est_causal_graph)} instead."
+                f'but got {type(est_causal_graph)} instead. Fit the estimator with return_type="dag" to get a DAG.'
             )
 
         if not set(true_causal_graph.nodes()) == set(est_causal_graph.nodes()):
-            raise ValueError("The `true_causal_graph` and `est_causal_graph` must be on the same nodes.")
+            differing = sorted(set(true_causal_graph.nodes()) ^ set(est_causal_graph.nodes()), key=str)
+            raise ValueError(
+                "The `true_causal_graph` and `est_causal_graph` must be on the same nodes. "
+                f"Differing nodes: {differing}."
+            )
 
         return self._evaluate(
             true_causal_graph=true_causal_graph,
@@ -100,7 +104,7 @@ class BaseUnsupervisedMetric(BaseObject):
         if not isinstance(causal_graph, supported_graph_types):
             raise ValueError(
                 f"The causal_graph must be one of the following types: {supported_graph_types}, "
-                f"but got {type(causal_graph)} instead."
+                f'but got {type(causal_graph)} instead. Fit the estimator with return_type="dag" to get a DAG.'
             )
 
         if not isinstance(X, pd.DataFrame):
