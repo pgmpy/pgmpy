@@ -98,6 +98,10 @@ def test_load_dataset():
         if dataset.tags["has_missing_data"]:
             assert dataset.data.isna().any().any()
 
+    assert "sachs_mixed" in list_datasets(has_expert_knowledge=True)
+    proteins = SachsMixed.load_expert_knowledge().temporal_order[1]
+    assert proteins == list(load_dataset("sachs_discrete").data.columns)
+
 
 def test_causal_rivers_flood():
     dataset = load_dataset("causal_rivers_flood")
@@ -108,12 +112,10 @@ def test_causal_rivers_flood():
     assert dataset.tags["has_missing_data"] is True
     assert dataset.tags["has_ground_truth"] is True
     assert dataset.tags["is_continuous"] is True
+    assert dataset.data.isna().any().any()
+    assert isinstance(dataset.ground_truth, DAG)
     assert len(dataset.ground_truth.nodes()) == 42
     assert len(dataset.ground_truth.edges()) == 42
-
-    assert "sachs_mixed" in list_datasets(has_expert_knowledge=True)
-    proteins = SachsMixed.load_expert_knowledge().temporal_order[1]
-    assert proteins == list(load_dataset("sachs_discrete").data.columns)
 
 
 def test_load_covariance_dataset():
