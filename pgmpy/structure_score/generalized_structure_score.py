@@ -156,6 +156,8 @@ class GeneralizedStructureScore(BaseStructureScore):
             # This is log p(y) under noise_dist — the correct baseline.
             params = self.noise_dist.fit(y)
             log_L = float(self.noise_dist.logpdf(y, *params).sum())
+            if not np.isfinite(log_L):
+                return -np.inf
             k = len(params)
             return log_L - self._penalty_value(k, n) / 2
 
@@ -166,10 +168,15 @@ class GeneralizedStructureScore(BaseStructureScore):
             est = clone(self.estimator)
         else:
             est = deepcopy(self.estimator)
-        est = est.fit(X, y)
+        try:
+            est = est.fit(X, y)
+        except np.linalg.LinAlgError:
+            return -np.inf
         residuals = y - est.predict(X)
         params = self.noise_dist.fit(residuals)
         log_L = float(self.noise_dist.logpdf(residuals, *params).sum())
+        if not np.isfinite(log_L):
+            return -np.inf
         k = self._n_params(est, X) + len(params)
         if isinstance(self.noise_dist, stats.rv_continuous) and self._has_intercept(est):
             k -= 1
@@ -191,7 +198,7 @@ class GeneralizedStructureScore(BaseStructureScore):
             return True
         return getattr(est, "intercept_", None) is not None
 
-    def _n_params(self, est, X: np.ndarray) -> int:
+    def _n_params(self, est, X: np.ndarray) -> int | float:
         """Return the regression parameter count, excluding noise parameters.
 
         Use the callback or inspect the estimator, using the final step for pipelines.
@@ -210,7 +217,7 @@ class GeneralizedStructureScore(BaseStructureScore):
 
         # pygam convention: effective degrees of freedom
         if hasattr(est, "statistics_") and "edof" in est.statistics_:
-            return int(est.statistics_["edof"])
+            return float(est.statistics_["edof"])
 
         # sklearn convention: coef_ array + optional intercept
         if hasattr(est, "coef_"):
@@ -228,7 +235,7 @@ class GeneralizedStructureScore(BaseStructureScore):
     # Penalty dispatch
     # ------------------------------------------------------------------
 
-    def _penalty_value(self, k: int, n: int) -> float:
+    def _penalty_value(self, k: int | float, n: int) -> float:
         """Return the penalty for ``k`` parameters and ``n`` observations, before halving."""
         if self.penalty is None:
             return 0.0

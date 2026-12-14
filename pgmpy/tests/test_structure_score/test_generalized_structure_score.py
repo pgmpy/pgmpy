@@ -79,7 +79,11 @@ class TestNParams:
 
     @pytest.mark.parametrize(
         ("attributes", "expected"),
-        [pytest.param({"df_model": 3}, 4, id="statsmodels"), pytest.param({"statistics_": {"edof": 7}}, 7, id="pygam")],
+        [
+            pytest.param({"df_model": 3}, 4, id="statsmodels"),
+            pytest.param({"statistics_": {"edof": 7}}, 7, id="pygam"),
+            pytest.param({"statistics_": {"edof": 7.8}}, 7.8, id="pygam_fractional"),
+        ],
     )
     def test_parameter_count_conventions(self, linear_gaussian_data, attributes, expected):
         s = GeneralizedStructureScore(linear_gaussian_data)
@@ -152,6 +156,23 @@ class TestLocalScore:
 
         assert score.local_score("y", ("x",)) == pytest.approx(expected)
         assert not hasattr(estimator, "coef_")
+
+    def test_degenerate_constant_data_returns_neg_inf(self):
+        data = pd.DataFrame({"x": [0.0, 1.0, 2.0], "y": [1.0, 1.0, 1.0]})
+        score = GeneralizedStructureScore(data)
+        assert score.local_score("y", ()) == -np.inf
+        assert score.local_score("y", ("x",)) == -np.inf
+
+    def test_linalg_error_returns_neg_inf(self, linear_gaussian_data):
+        class FailingEstimator:
+            def fit(self, X, y):
+                raise np.linalg.LinAlgError("singular matrix")
+
+            def predict(self, X):
+                return np.zeros(len(X))
+
+        score = GeneralizedStructureScore(linear_gaussian_data, estimator=FailingEstimator())
+        assert score.local_score("y", ("x",)) == -np.inf
 
 
 class TestCausalDirection:
