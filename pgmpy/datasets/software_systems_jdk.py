@@ -44,3 +44,4 @@ class SoftwareSystemsJDK(BaseDataset):
         "optimize",
         "parallelgc",
     ]
+    ordinal_variables = dict()
