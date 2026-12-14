@@ -159,13 +159,12 @@ class MAG(_CoreGraph):
         for role, variables in self.get_role_dict().items():
             pag.with_role(role=role, variables=variables, inplace=True)
 
-        # Step 2: Orient the unshielded colliders of the MAG.
-        colliders = []
+        # Step 2: Put arrowheads at the unshielded colliders of the MAG.
         for w in self.nodes():
             for u, v in combinations(self.neighbors(w), 2):
                 if self.is_collider(u=u, w=w, v=v, shielded=False):
-                    colliders.append((u, v, w))
-        pag.orient_colliders(colliders=colliders, inplace=True)
+                    pag.set_marker(u=u, v=w, marker=">")
+                    pag.set_marker(u=v, v=w, marker=">")
 
         # Step 3: Orient the remaining endpoints with the orientation rules.
         separating_sets = {}

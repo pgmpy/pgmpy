@@ -624,6 +624,53 @@ class _GraphAlgorithms:
                     stack.append((neighbor, path + [neighbor]))
         return paths
 
+    def has_uncovered_pd_path(self, source: Hashable, first: Hashable, target: Hashable) -> bool:
+        """
+        Checks whether an uncovered potentially directed path ``<source, first, ..., target>`` exists.
+
+        A path is potentially directed if no edge on it has an arrowhead at the end nearer to `source` or a tail at the
+        end nearer to `target`, and uncovered if no two nodes one apart on it are adjacent. Rules 9 and 10 of
+        :meth:`pgmpy.base.PAG.apply_orientation_rules` use these paths.
+
+        Parameters
+        ----------
+        source, target : Hashable
+            The endpoints of the path.
+
+        first : Hashable
+            The node after `source` on the path.
+
+        Returns
+        -------
+        bool
+            True if such a path exists, False otherwise.
+
+        Examples
+        --------
+        >>> from pgmpy.base import PAG
+        >>> pag = PAG(edge_list=[("A", "B", "->"), ("B", "C", "o>"), ("C", "D", "oo")])
+        >>> pag.has_uncovered_pd_path(source="A", first="B", target="D")
+        True
+        >>> pag.has_uncovered_pd_path(source="D", first="C", target="A")
+        False
+
+        References
+        ----------
+        - :footcite:t:`zhang_2008_completeness`
+        """
+        pd_edge_types = {"->", "-o", "o>", "oo"} & self.SUPPORTED_EDGE_TYPES
+        if first not in self.get_neighbors(node=source, edge_types=pd_edge_types):
+            return False
+        stack = [[source, first]]
+        while stack:
+            path = stack.pop()
+            if path[-1] == target:
+                return True
+            for node in self.get_neighbors(node=path[-1], edge_types=pd_edge_types):
+                if node not in path and not self.has_edge(u=path[-2], v=node):
+                    stack.append(path + [node])
+        return False
+
     def get_topological_order(self) -> list[Hashable]:
         """
         Return a topological ordering of the nodes consistent with the directed edges.
@@ -702,24 +749,4 @@ class _GraphAlgorithms:
         for node in self.get_parents(v):
             if (node != u) and (not self.has_edge(u, node)):
                 return True
-        return False
-
-    def _has_uncovered_pd_path(self, source: Hashable, first: Hashable, target: Hashable) -> bool:
-        """
-        Whether an uncovered potentially directed path ``<source, first, ..., target>`` exists.
-
-        A path is potentially directed when no edge on it has an arrowhead at its start or a tail at its end, and
-        uncovered when no two nodes one apart on it are adjacent.
-        """
-        pd_edge_types = {"->", "-o", "o>", "oo"} & self.SUPPORTED_EDGE_TYPES
-        if first not in self.get_neighbors(node=source, edge_types=pd_edge_types):
-            return False
-        stack = [[source, first]]
-        while stack:
-            path = stack.pop()
-            if path[-1] == target:
-                return True
-            for node in self.get_neighbors(node=path[-1], edge_types=pd_edge_types):
-                if node not in path and not self.has_edge(u=path[-2], v=node):
-                    stack.append(path + [node])
         return False

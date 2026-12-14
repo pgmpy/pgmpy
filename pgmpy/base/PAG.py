@@ -1,5 +1,4 @@
 from collections import deque
-from collections.abc import Hashable, Iterable
 from itertools import combinations, product
 
 from pgmpy.base._base import _CoreGraph
@@ -45,37 +44,6 @@ class PAG(_CoreGraph):
     SUPPORTS_LATENTS = False
     SUPPORTS_INVISIBLE_EDGES = True
     SUPPORTS_PARALLEL_EDGES = False
-
-    def orient_colliders(
-        self, colliders: Iterable[tuple[Hashable, Hashable, Hashable]], inplace: bool = False
-    ) -> "PAG | None":
-        """
-        Puts arrowheads at ``w`` on the edges ``u *-* w`` and ``v *-* w`` of each collider ``(u, v, w)``.
-
-        The other endpoints are kept, so an edge that is a collider edge at both of its endpoints becomes ``<>``.
-
-        Parameters
-        ----------
-        colliders : iterable of tuples
-            Triples ``(u, v, w)`` where ``w`` is adjacent to ``u`` and to ``v``.
-
-        inplace : bool (default: False)
-            If True, modify this PAG and return None; otherwise return a modified copy.
-
-        Examples
-        --------
-        >>> from pgmpy.base import PAG
-        >>> pag = PAG(edge_list=[("A", "B", "oo"), ("B", "C", "oo"), ("C", "D", "oo")])
-        >>> pag = pag.orient_colliders(colliders=[("A", "C", "B"), ("B", "D", "C")])
-        >>> sorted(pag.get_edges(data=True))
-        [('A', 'B', 'o>'), ('B', 'C', '<>'), ('D', 'C', 'o>')]
-        """
-        pag = self if inplace else self.copy()
-        for u, v, w in colliders:
-            pag.set_marker(u=u, v=w, marker=">")
-            pag.set_marker(u=v, v=w, marker=">")
-        if not inplace:
-            return pag
 
     def apply_orientation_rules(self, separating_sets: dict[frozenset, tuple], inplace: bool = False) -> "PAG | None":
         """
@@ -229,7 +197,7 @@ class PAG(_CoreGraph):
                         if (
                             b != c
                             and not pag.has_edge(u=b, v=c)
-                            and pag._has_uncovered_pd_path(source=a, first=b, target=c)
+                            and pag.has_uncovered_pd_path(source=a, first=b, target=c)
                         ):
                             pag.set_marker(u=c, v=a, marker="-")
                             changed = True
@@ -252,7 +220,7 @@ class PAG(_CoreGraph):
                     for parent in pag.get_parents(nodes=c):
                         starts = set()
                         for first in pag.neighbors(a):
-                            if first != c and pag._has_uncovered_pd_path(source=a, first=first, target=parent):
+                            if first != c and pag.has_uncovered_pd_path(source=a, first=first, target=parent):
                                 starts.add(first)
                         second_nodes.append(starts)
 

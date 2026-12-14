@@ -233,10 +233,15 @@ class FCI(_ConstraintMixin, BaseCausalDiscovery):
 
     def _orient_colliders(self) -> PAG:
         """
-        Returns the PAG of ``skeleton_`` with ``o-o`` edges and the colliders found by ``_get_colliders`` oriented.
+        Returns the PAG of ``skeleton_`` with ``o-o`` edges and each collider ``(u, v, w)`` found by ``_get_colliders``
+        oriented as ``u *-> w <-* v``.
+
+        The other endpoints are kept, so colliders that disagree on an edge make it bidirected.
         """
         pag = PAG()
         pag.add_nodes_from(nodes_for_adding=self.skeleton_.nodes())
         pag.add_edges_from(edge_list=[(u, v, "oo") for u, v in self.skeleton_.edges()])
-        pag.orient_colliders(colliders=self._get_colliders(), inplace=True)
+        for u, v, w in self._get_colliders():
+            pag.set_marker(u=u, v=w, marker=">")
+            pag.set_marker(u=v, v=w, marker=">")
         return pag

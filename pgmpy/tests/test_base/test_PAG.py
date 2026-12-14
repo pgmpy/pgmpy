@@ -19,17 +19,6 @@ def test_init_and_add_edge():
     assert pag.get_edge_type(u="B", v="C") == {"<o"}
 
 
-def test_orient_colliders():
-    pag = PAG(edge_list=[("A", "B", "oo"), ("B", "C", "oo"), ("C", "D", "oo")])
-
-    oriented = pag.orient_colliders(colliders=[("A", "C", "B"), ("B", "D", "C")])
-
-    assert sorted(oriented.get_edges(data=True)) == [("A", "B", "o>"), ("B", "C", "<>"), ("D", "C", "o>")]
-    assert sorted(pag.get_edges(data=True)) == [("A", "B", "oo"), ("B", "C", "oo"), ("C", "D", "oo")]
-    assert pag.orient_colliders(colliders=[("A", "C", "B"), ("B", "D", "C")], inplace=True) is None
-    assert pag == oriented
-
-
 # Expected PAGs from pcalg 2.7.11: udag2pag(amat, sepset, rules = c(rep(TRUE, 4), rep(FALSE, 3), rep(TRUE, 3)),
 # orientCollider = FALSE).
 @pytest.mark.parametrize(

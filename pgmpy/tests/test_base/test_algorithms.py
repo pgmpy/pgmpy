@@ -367,6 +367,17 @@ class TestGraphAlgorithmMixin:
         for node, possible_dsep in expected.items():
             assert graph.get_possible_dsep(node=node) == possible_dsep
 
+    def test_has_uncovered_pd_path(self):
+        graph = _CoreGraph(edge_list=[("A", "B", "->"), ("B", "C", "o>"), ("C", "D", "oo")])
+
+        assert graph.has_uncovered_pd_path(source="A", first="B", target="D") is True
+        assert graph.has_uncovered_pd_path(source="D", first="C", target="A") is False
+
+        graph.add_edge("A", "C", "oo")
+
+        assert graph.has_uncovered_pd_path(source="A", first="B", target="D") is False
+        assert graph.has_uncovered_pd_path(source="A", first="C", target="D") is True
+
     def test_check_new_unshielded_collider(self):
         graph = _CoreGraph()
 
