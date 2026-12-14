@@ -93,7 +93,29 @@ Each loaded dataset has these attributes:
   instead; see [Time-series datasets](#time-series-datasets).
 - **`expert_knowledge`**: Domain constraints, if the dataset has them. Use them with discovery
   algorithms.
+- **`interventions`**: For interventional datasets, the interventions applied to each row of `data`.
 - **`tags`**: A dictionary with the properties of the dataset.
+
+The Sachs datasets with interventions (`sachs_mixed`, `sachs_continuous_jittered`, and
+`sachs_continuous_jittered_logscale`) have one indicator column per intervention, and their
+`expert_knowledge` places the indicators in a tier before the proteins. Join `interventions` to
+`data` before fitting, and remove the indicators from the learned graph before comparing it with
+`ground_truth`, which has only the proteins:
+
+```python
+import pandas as pd
+
+from pgmpy.causal_discovery import PC
+from pgmpy.datasets import load_dataset
+from pgmpy.metrics import SHD
+
+dataset = load_dataset("sachs_mixed")
+X = pd.concat([dataset.data, dataset.interventions.astype(int)], axis=1)
+est = PC(expert_knowledge=dataset.expert_knowledge, return_type="dag").fit(X)
+
+proteins = est.causal_graph_.subgraph(dataset.data.columns).copy()
+SHD().evaluate(true_causal_graph=dataset.ground_truth, est_causal_graph=proteins)
+```
 
 ## Time-series datasets
 
@@ -122,7 +144,6 @@ metrics.
 The CausalTime data files are not yet hosted on the Hugging Face Hub while redistribution
 permissions are being confirmed. The medical subset is derived from MIMIC-IV and must not be
 redistributed without permission.
-
 ## Available Datasets
 
 This table shows all datasets that `list_datasets()` returns, with the tags that you can

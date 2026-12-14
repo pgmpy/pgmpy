@@ -12,8 +12,9 @@ docstring is the tag's documentation. The ``_tags`` of a tag class describe the 
   - ``"bool"``: ``True`` or ``False``.
   - ``"str"``: Any string.
   - ``("str", choices)``: Any element of ``choices``. ``None`` is valid only if it is in ``choices``.
-  - ``("list", choices)``: A list whose elements are all in ``choices``. The choices can be classes, e.g. graph
-    classes from :mod:`pgmpy.base`.
+  - ``("list", choices)``: A list whose elements are all in ``choices``.
+
+  The choices can be classes, e.g. graph classes from :mod:`pgmpy.base`.
 
 - ``short_descr`` (str): One-line description of the tag.
 
@@ -27,6 +28,7 @@ import pandas as pd
 from skbase.base import BaseObject
 
 from pgmpy.base import ADMG, DAG, MAG, PDAG
+from pgmpy.models import DiscreteBayesianNetwork, DiscreteMarkovNetwork, LinearGaussianBayesianNetwork, SEMGraph
 
 OBJECT_TYPES = [
     "causal_discovery",
@@ -35,11 +37,24 @@ OBJECT_TYPES = [
     "bivariate_score",
     "supervised_metric",
     "unsupervised_metric",
+    "reader",
+    "writer",
 ]
 
 METRIC_TYPES = ["supervised_metric", "unsupervised_metric"]
 
 DATA_TYPES = ["discrete", "continuous", "mixed"]
+
+GRAPH_TYPES = [
+    DAG,
+    PDAG,
+    MAG,
+    ADMG,
+    DiscreteBayesianNetwork,
+    DiscreteMarkovNetwork,
+    LinearGaussianBayesianNetwork,
+    SEMGraph,
+]
 
 
 class _BaseTag(BaseObject):
@@ -79,9 +94,11 @@ class name(_BaseTag):
     """
     Unique lowercase name of the object.
 
-    CI tests, structure scores, bivariate scores, and metrics can be selected by this name, e.g.
-    ``PC(ci_test="pearsonr")``, ``GES(scoring_method="bic-g")``, or
-    ``PC(return_type="dag").fit(data).score(X=data, metric="correlation_score")``.
+    CI tests, structure scores, bivariate scores, metrics, and file formats can be selected by this name, e.g.
+    ``PC(ci_test="pearsonr")``, ``GES(scoring_method="bic-g")``,
+    ``PC(return_type="dag").fit(data).score(X=data, metric="correlation_score")``, or
+    ``model.save("model.txt", filetype="bif")``. The reader and the writer of a file format have the format's name,
+    which is also its file extension.
     """
 
     _tags = {
@@ -121,13 +138,31 @@ class default_for(_BaseTag):
       is given ``ci_test=None`` or ``scoring_method=None``.
     - Metrics: ``"supervised"`` or ``"unsupervised"``, for the metric used by
       :meth:`pgmpy.causal_discovery._base.BaseCausalDiscovery.score` when ``metric=None``.
+    - File writers: the graph or model class whose ``save`` and ``load`` use the format when neither ``filetype`` nor
+      the file extension names a format. A subclass uses the default format of its closest base class.
     """
 
     _tags = {
         "tag_name": "default_for",
-        "parent_type": ["ci_test", "structure_score"] + METRIC_TYPES,
-        "tag_type": ("str", DATA_TYPES + ["supervised", "unsupervised", None]),
+        "parent_type": ["ci_test", "structure_score"] + METRIC_TYPES + ["writer"],
+        "tag_type": ("str", DATA_TYPES + ["supervised", "unsupervised", None] + GRAPH_TYPES),
         "short_descr": "What the object is used by default for, or None.",
+    }
+
+
+class supported_graph_types(_BaseTag):
+    """
+    Graph or model classes that the object accepts, including their subclasses.
+
+    - Metrics: the classes of the graphs that the metric compares.
+    - File writers: the classes of the models that the format can store.
+    """
+
+    _tags = {
+        "tag_name": "supported_graph_types",
+        "parent_type": METRIC_TYPES + ["writer"],
+        "tag_type": ("list", GRAPH_TYPES),
+        "short_descr": "Graph or model classes the object accepts.",
     }
 
 
@@ -388,17 +423,6 @@ class requires_true_graph(_BaseTag):
     }
 
 
-class supported_graph_types(_BaseTag):
-    """Graph classes from :mod:`pgmpy.base` that the metric accepts."""
-
-    _tags = {
-        "tag_name": "supported_graph_types",
-        "parent_type": METRIC_TYPES,
-        "tag_type": ("list", [DAG, PDAG, MAG, ADMG]),
-        "short_descr": "Graph classes the metric accepts.",
-    }
-
-
 class output_type(_BaseTag):
     """
     Type of the value returned by ``evaluate``.
@@ -432,6 +456,27 @@ class lower_is_better(_BaseTag):
         "parent_type": METRIC_TYPES,
         "tag_type": "bool",
         "short_descr": "Whether a lower value means a better graph (scalar output only).",
+    }
+
+
+# ------------
+# File writers
+# ------------
+
+
+class capability__parameters(_BaseTag):
+    """
+    Whether the file format stores the parameters of a model, such as the CPDs of a Bayesian network.
+
+    Writing a model with CPDs in a format that stores only the graph structure, such as dagitty, warns that the CPDs
+    are not saved.
+    """
+
+    _tags = {
+        "tag_name": "capability:parameters",
+        "parent_type": ["writer"],
+        "tag_type": "bool",
+        "short_descr": "Whether the file format stores the parameters of a model.",
     }
 
 
