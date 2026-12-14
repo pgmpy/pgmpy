@@ -64,12 +64,12 @@ class CausalRiversFlood(BaseDataset):
         pandas.DataFrame
             The 42 river sensor time-series columns indexed by ``datetime``.
         """
-        # 1: Reads the raw table and parse the datetime column as a DatetimeIndex.
+        #1: Reads the raw table and parse the datetime column as a DatetimeIndex.
         df = cls._read_table(usecols=None)
         df["datetime"] = pd.to_datetime(df["datetime"])
         df = df.set_index("datetime")
 
-        # 2: Returns all rows if no subsampling is requested, or warn if n_samples exceeds dataset size.
+        #2: Returns all rows if no subsampling is requested, or warn if n_samples exceeds dataset size.
         if n_samples is None:
             return df
 
@@ -80,5 +80,5 @@ class CausalRiversFlood(BaseDataset):
             )
             return df
 
-        # 3: Samples rows reproducibly while preserving and sorting the DatetimeIndex chronologically.
+        #3: Samples rows reproducibly while preserving and sorting the DatetimeIndex chronologically.
         return df.sample(n=n_samples, random_state=np.random.default_rng(rng)).sort_index()
