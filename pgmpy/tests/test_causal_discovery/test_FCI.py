@@ -2,7 +2,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from pgmpy.base import DAG
+from pgmpy.base import DAG, PAG
 from pgmpy.causal_discovery import FCI, ExpertKnowledge
 
 COLOMBO_EXAMPLE_2 = [
@@ -75,8 +75,8 @@ def test_fit_oracle(edges, latents, expected):
     fci = _fit_oracle(edges=edges, latents=latents)
     pag = DAG(ebunch=edges, latents=latents).to_admg().to_mag().to_pag()
 
-    assert sorted(fci.causal_graph_.get_edges(data=True)) == expected
-    assert sorted(pag.get_edges(data=True)) == expected
+    assert fci.causal_graph_ == PAG(edge_list=expected)
+    assert pag == PAG(edge_list=expected)
 
 
 @pytest.mark.parametrize("orient_rule", [None, "pvalue", "effect"])
