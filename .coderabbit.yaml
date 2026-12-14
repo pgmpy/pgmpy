@@ -87,4 +87,5 @@ knowledge_base:
   code_guidelines:
     filePatterns:
       - "CONTRIBUTING.md"
+      - "AI_POLICY.md"
       - "AGENTS.md"
