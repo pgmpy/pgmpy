@@ -413,6 +413,8 @@ class CausalInference:
 
     def get_ivs(self, X: str, Y: str, scaling_indicators: dict[str, str] = {}) -> set[str]:
         """
+        Deprecated: use :class:`pgmpy.identification.InstrumentalVariables` instead.
+
         Returns the Instrumental variables(IVs) for the relation X -> Y
 
         Parameters
@@ -450,6 +452,15 @@ class CausalInference:
         >>> inference.get_ivs("X", "Y")
         {'I'}
         """
+        _warn_external(
+            "`CausalInference.get_ivs` is deprecated since v1.2.0 and will be removed in v2.0. "
+            'Use `pgmpy.identification.InstrumentalVariables(variant="unconditional", effect_type="direct")'
+            ".identify(causal_graph)` with the `exposures` and `outcomes` roles set instead.",
+            FutureWarning,
+        )
+        return self._get_ivs(X, Y, scaling_indicators=scaling_indicators)
+
+    def _get_ivs(self, X: str, Y: str, scaling_indicators: dict[str, str] = {}) -> set[str]:
         if not scaling_indicators:
             scaling_indicators = self.get_scaling_indicators()
 
@@ -483,6 +494,8 @@ class CausalInference:
         self, X: str, Y: str, scaling_indicators: dict[str, str] = {}
     ) -> list[tuple[str, set[str]]]:
         """
+        Deprecated: use :class:`pgmpy.identification.InstrumentalVariables` instead.
+
         Returns the conditional IVs for the relation X -> Y
 
         Parameters
@@ -525,6 +538,17 @@ class CausalInference:
         >>> inference.get_conditional_ivs("X", "Y")
         [('I', {'W'})]
         """
+        _warn_external(
+            "`CausalInference.get_conditional_ivs` is deprecated since v1.2.0 and will be removed in v2.0. "
+            'Use `pgmpy.identification.InstrumentalVariables(variant="conditional", effect_type="direct")'
+            ".identify(causal_graph)` with the `exposures` and `outcomes` roles set instead.",
+            FutureWarning,
+        )
+        return self._get_conditional_ivs(X, Y, scaling_indicators=scaling_indicators)
+
+    def _get_conditional_ivs(
+        self, X: str, Y: str, scaling_indicators: dict[str, str] = {}
+    ) -> list[tuple[str, set[str]]]:
         if not scaling_indicators:
             scaling_indicators = self.get_scaling_indicators()
 
@@ -557,6 +581,16 @@ class CausalInference:
         return instruments
 
     def get_total_conditional_ivs(self, X, Y, scaling_indicators={}):
+        """Deprecated: use :class:`pgmpy.identification.InstrumentalVariables` instead."""
+        _warn_external(
+            "`CausalInference.get_total_conditional_ivs` is deprecated since v1.2.0 and will be removed in v2.0. "
+            'Use `pgmpy.identification.InstrumentalVariables(variant="conditional", effect_type="total")'
+            ".identify(causal_graph)` with the `exposures` and `outcomes` roles set instead.",
+            FutureWarning,
+        )
+        return self._get_total_conditional_ivs(X, Y, scaling_indicators=scaling_indicators)
+
+    def _get_total_conditional_ivs(self, X, Y, scaling_indicators={}):
         all_paths = list(nx.all_simple_paths(self.dag, X, Y))
         nodes_on_paths = {node for path in all_paths for node in path}
         nodes_on_paths = nodes_on_paths - {X, Y}
@@ -618,21 +652,21 @@ class CausalInference:
             pass
 
         try:
-            instruments = self.get_ivs(X, Y)
+            instruments = self._get_ivs(X, Y)
             if len(instruments) > 0:
                 result["instrumental variables"] = instruments
         except ValueError:
             pass
 
         try:
-            conditional_ivs = self.get_conditional_ivs(X, Y)
+            conditional_ivs = self._get_conditional_ivs(X, Y)
             if len(conditional_ivs) > 0:
                 result["conditional instrumental variables"] = conditional_ivs
         except ValueError:
             pass
 
         try:
-            total_conditional_ivs = self.get_total_conditional_ivs(X, Y)
+            total_conditional_ivs = self._get_total_conditional_ivs(X, Y)
             if len(total_conditional_ivs) > 0:
                 result["total conditional instrumental variables"] = total_conditional_ivs
         except ValueError:
