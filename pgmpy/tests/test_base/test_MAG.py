@@ -229,6 +229,20 @@ class TestMAG:
         with pytest.raises(NotImplementedError, match="undirected"):
             MAG(edge_list=[("X", "Y", "--")]).to_dag()
 
+    def test_to_pag(self):
+        m = MAG(
+            edge_list=[("A", "B", "->"), ("C", "B", "->"), ("B", "D", "->")], roles={"exposures": "A", "outcomes": "D"}
+        )
+        m.add_node("E")
+        pag = m.to_pag()
+        assert sorted(pag.get_edges(data=True)) == [("A", "B", "o>"), ("B", "D", "->"), ("C", "B", "o>")]
+        assert set(pag.nodes()) == {"A", "B", "C", "D", "E"}
+        assert pag.exposures == {"A"}
+        assert pag.outcomes == {"D"}
+
+        with pytest.raises(NotImplementedError, match="undirected"):
+            MAG(edge_list=[("X", "Y", "--")]).to_pag()
+
     def test_lower_manipulation(self):
         m = MAG(edge_list=[("A", "B", "->"), ("C", "B", "->")])
         new = m.lower_manipulation({"A"})

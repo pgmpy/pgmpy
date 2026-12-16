@@ -344,6 +344,51 @@ class _GraphAlgorithms:
             raise ValueError(f"Node {v} not in graph.")
         return v not in self.get_mconnected_nodes(u, conditioning_set=z)
 
+    def get_possible_dsep(self, node: Hashable) -> set[Hashable]:
+        """
+        Returns the Possible-D-SEP set of `node`.
+
+        A node is in Possible-D-SEP of `node` if a path joins the two on which every inner node is a collider or forms
+        a triangle with its two neighbors on the path. FCI searches its subsets for separating sets.
+
+        Parameters
+        ----------
+        node : Hashable
+            The node whose Possible-D-SEP set is returned.
+
+        Returns
+        -------
+        set
+            The Possible-D-SEP set, without `node`.
+
+        Examples
+        --------
+        >>> from pgmpy.base import PAG
+        >>> pag = PAG(edge_list=[("A", "B", "o>"), ("C", "B", "o>"), ("C", "D", "oo")])
+        >>> sorted(pag.get_possible_dsep(node="A"))
+        ['B', 'C']
+
+        References
+        ----------
+        - :footcite:t:`spirtes_glymour_scheines_2001`
+        """
+        possible_dsep = set(self.neighbors(node))
+        queue = deque()
+        for neighbor in self.neighbors(node):
+            queue.append((node, neighbor))
+        visited = set(queue)
+        while queue:
+            previous, current = queue.popleft()
+            for successor in self.neighbors(current):
+                if successor == previous or (current, successor) in visited:
+                    continue
+                if self.has_edge(u=previous, v=successor) or self.is_collider(u=previous, w=current, v=successor):
+                    visited.add((current, successor))
+                    queue.append((current, successor))
+                    possible_dsep.add(successor)
+        possible_dsep.discard(node)
+        return possible_dsep
+
     def get_proper_causal_path_nodes(
         self, exposures: Iterable[Hashable], outcomes: Iterable[Hashable]
     ) -> set[Hashable]:
@@ -578,6 +623,56 @@ class _GraphAlgorithms:
                 if neighbor not in path:
                     stack.append((neighbor, path + [neighbor]))
         return paths
+
+    def has_uncovered_pd_path(self, source: Hashable, first: Hashable, target: Hashable) -> bool:
+        """
+        Checks whether an uncovered potentially directed path ``<source, first, ..., target>`` exists.
+
+        A path is potentially directed if no edge on it has an arrowhead at the end nearer to `source` or a tail at the
+        end nearer to `target`, and uncovered if no two nodes one apart on it are adjacent. Rules 9 and 10 of
+        :meth:`pgmpy.base.PAG.apply_orientation_rules` use these paths.
+
+        Parameters
+        ----------
+        source, target : Hashable
+            The endpoints of the path.
+
+        first : Hashable
+            The node after `source` on the path.
+
+        Returns
+        -------
+        bool
+            True if such a path exists, False otherwise.
+
+        Examples
+        --------
+        >>> from pgmpy.base import PAG
+        >>> pag = PAG(edge_list=[("A", "B", "->"), ("B", "C", "o>"), ("C", "D", "oo")])
+        >>> pag.has_uncovered_pd_path(source="A", first="B", target="D")
+        True
+        >>> pag.has_uncovered_pd_path(source="D", first="C", target="A")
+        False
+
+        References
+        ----------
+        - :footcite:t:`zhang_2008_completeness`
+        """
+        pd_edge_types = {"->", "-o", "o>", "oo"} & self.SUPPORTED_EDGE_TYPES
+        if first not in self.get_neighbors(node=source, edge_types=pd_edge_types):
+            return False
+        queue = deque([[source, first]])
+        visited = {(source, first)}
+        while queue:
+            path = queue.popleft()
+            if path[-1] == target:
+                return True
+            for node in self.get_neighbors(node=path[-1], edge_types=pd_edge_types):
+                edge = (path[-1], node)
+                if node not in path and edge not in visited and not self.has_edge(u=path[-2], v=node):
+                    visited.add(edge)
+                    queue.append(path + [node])
+        return False
 
     def get_topological_order(self) -> list[Hashable]:
         """

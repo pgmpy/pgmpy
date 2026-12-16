@@ -1,9 +1,10 @@
+from itertools import combinations
 from typing import TYPE_CHECKING
 
 from pgmpy.base._base import _CoreGraph
 
 if TYPE_CHECKING:
-    from pgmpy.base import DAG
+    from pgmpy.base import DAG, MAG
 
 
 class ADMG(_CoreGraph):
@@ -46,6 +47,7 @@ class ADMG(_CoreGraph):
     SUPPORTED_EDGE_TYPES = frozenset(["->", "<-", "<>"])
     SUPPORTS_LATENTS = False
     SUPPORTS_INVISIBLE_EDGES = False
+    SUPPORTS_PARALLEL_EDGES = True
 
     def to_dag(self, latent_prefix: str = "U") -> "DAG":
         """
@@ -104,3 +106,52 @@ class ADMG(_CoreGraph):
         for role, variables in self.get_role_dict().items():
             dag.with_role(role=role, variables=variables, inplace=True)
         return dag
+
+    def to_mag(self) -> "MAG":
+        """
+        Returns the MAG of the ADMG, which has the same m-separations.
+
+        Two nodes are adjacent in the MAG if no set of the other nodes m-separates them in the ADMG, which holds
+        exactly when their other ancestors don't. The edge is ``X -> Y`` if ``X`` is an ancestor of ``Y`` and
+        ``X <> Y`` if neither is an ancestor of the other. The roles are kept.
+
+        Returns
+        -------
+        pgmpy.base.MAG
+            The MAG over the nodes of the ADMG.
+
+        See Also
+        --------
+        pgmpy.base.MAG.to_pag : The PAG of the Markov equivalence class of the MAG.
+
+        Examples
+        --------
+        ``C`` and ``D`` are joined by the inducing path ``C <> A <> B <> D``, so the MAG has ``C <> D``, and the pair
+        ``A -> D``, ``A <> D`` becomes ``A -> D``:
+
+        >>> from pgmpy.base import ADMG
+        >>> edges = [("A", "B", "<>"), ("A", "C", "<>"), ("B", "D", "<>"), ("B", "C", "->")]
+        >>> edges += [("A", "D", "->"), ("A", "D", "<>")]
+        >>> sorted(ADMG(edge_list=edges).to_mag().get_edges(data=True))
+        [('A', 'B', '<>'), ('A', 'C', '<>'), ('A', 'D', '->'), ('B', 'C', '->'), ('B', 'D', '<>'), ('C', 'D', '<>')]
+
+        References
+        ----------
+        - :footcite:t:`richardson_spirtes_2002`
+        """
+        from pgmpy.base import MAG
+
+        mag = MAG()
+        mag.add_nodes_from(nodes_for_adding=self.nodes())
+        for u, v in combinations(self.nodes(), 2):
+            if self.is_mseparated(u=u, v=v, conditioning_set=self.get_ancestors(nodes=[u, v]) - {u, v}):
+                continue
+            if u in self.get_ancestors(nodes=v):
+                mag.add_edge(u=u, v=v, edge_type="->")
+            elif v in self.get_ancestors(nodes=u):
+                mag.add_edge(u=v, v=u, edge_type="->")
+            else:
+                mag.add_edge(u=u, v=v, edge_type="<>")
+        for role, variables in self.get_role_dict().items():
+            mag.with_role(role=role, variables=variables, inplace=True)
+        return mag
