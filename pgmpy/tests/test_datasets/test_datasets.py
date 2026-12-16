@@ -50,6 +50,7 @@ ALL_DATASETS = [
     "spartina",
     "student_performance",
     "superconductivity",
+    "tcga",
     "teacher_burnout",
     "uscrime",
     "wine_quality_red",
@@ -185,6 +186,24 @@ def test_population_threshold_rdd_italy_tags():
     assert tags["is_simulated"] is False
     assert PopulationThresholdRDDItaly.categorical_variables == ["macro_area"]
     assert PopulationThresholdRDDItaly.missing_values_marker == "NA"
+
+
+def test_tcga_tags():
+    from pgmpy.datasets.tcga import TCGA
+
+    assert "tcga" in list_datasets()
+    assert "tcga" in list_datasets(is_mixed=True)
+    assert "tcga" not in list_datasets(is_continuous=True)
+
+    tags = TCGA.get_class_tags()
+    assert tags["name"] == "tcga"
+    assert tags["n_samples"] == 801
+    assert tags["n_variables"] == 20532
+    assert tags["has_missing_data"] is False
+    assert tags["is_mixed"] is True
+    assert tags["has_ground_truth"] is False
+    assert tags["is_simulated"] is False
+    assert TCGA.categorical_variables == ["cohort"]
 
 
 def test_invalid_input():
