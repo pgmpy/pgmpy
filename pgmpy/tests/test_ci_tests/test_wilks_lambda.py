@@ -1,5 +1,7 @@
 import numpy as np
+import pandas as pd
 import pytest
+from scipy import stats
 
 from pgmpy.ci_tests import WilksLambda
 from pgmpy.tests.test_ci_tests import _multivariate_fixtures
@@ -89,3 +91,18 @@ def test_wilks_approx(pillai_data):
         test("X", "Y", ["Z1", "Z2", "Z3"])
         assert test.statistic_ < 0.95
         assert test.p_value_ <= 0.05
+
+
+def test_wilkslambda_pvalue_matches_reference():
+    rng = np.random.default_rng(0)
+    x = rng.normal(size=60)
+    data = pd.DataFrame({"X": x, "Y": x + rng.normal(scale=0.5, size=60)})
+
+    test = WilksLambda(data=data)
+    test("X", "Y", [])
+
+    df1, df2 = 1, len(data) - 2
+    f_stat = ((1 - test.statistic_) * df2) / (test.statistic_ * df1)
+    expected = stats.f.sf(f_stat, df1, df2)
+
+    assert test.p_value_ == pytest.approx(expected, rel=1e-12, abs=0)

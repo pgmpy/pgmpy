@@ -141,6 +141,6 @@ class PillaiTrace(_ResidualMixin, BaseCITest):
         df1 = res_x.shape[1] * res_y.shape[1]
         df2 = s * (self.data.shape[0] - 1 + s - res_x.shape[1] - res_y.shape[1])
         f_stat = (coef / df1) * (df2 / (s - coef))
-        p_value = 1 - stats.f.cdf(f_stat, df1, df2)
+        p_value = stats.f.sf(f_stat, df1, df2)
 
         return _CITestResult(statistic=coef, p_value=p_value, effect_size=coef / s)
