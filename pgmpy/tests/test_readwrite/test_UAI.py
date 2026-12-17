@@ -151,12 +151,6 @@ class TestUAIReader:
         }
         assert dict(model.nodes) == node_expected
 
-    def test_get_functions(self, reader_string, reader_string_with_comment):
-        functions_expected = [["var_0", "var_1"], ["var_0", "var_1", "var_2"]]
-        assert reader_string.functions == functions_expected
-        assert reader_string.get_functions() == functions_expected
-        assert reader_string_with_comment.functions == functions_expected
-
     def test_read_bayes_parent_order_roundtrip(self):
         parents = ["var_0", "var_1", "var_2"]
         model = DiscreteBayesianNetwork([(p, "var_3") for p in parents])
@@ -165,7 +159,14 @@ class TestUAIReader:
         model.add_cpds(TabularCPD("var_3", 2, [v, 1 - v], evidence=parents, evidence_card=[2, 2, 2]))
 
         uai_string = str(UAIWriter(model))
-        read_model = UAIReader(string=uai_string).read()
+        reader = UAIReader(string=uai_string)
+        assert [scope for scope, _ in reader.tables] == [
+            ["var_0"],
+            ["var_1"],
+            ["var_2"],
+            ["var_2", "var_1", "var_0", "var_3"],
+        ]
+        read_model = reader.read()
 
         orig_cpd = model.get_cpds("var_3")
         read_cpd = read_model.get_cpds("var_3")
