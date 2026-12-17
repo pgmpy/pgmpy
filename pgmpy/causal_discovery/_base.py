@@ -20,7 +20,7 @@ from tqdm.auto import tqdm
 
 from pgmpy import config, logger
 from pgmpy.base import DAG, UndirectedGraph
-from pgmpy.ci_tests import IndependenceMatch, get_ci_test
+from pgmpy.ci_tests import BaseCITest, IndependenceMatch, get_ci_test
 from pgmpy.independencies import Independencies
 from pgmpy.metrics import get_metric
 from pgmpy.structure_score import BaseStructureScore
@@ -568,6 +568,76 @@ class _ConstraintMixin:
             pbar.close()
 
         return graph, separating_sets
+
+    def _get_colliders(self) -> list[tuple[Hashable, Hashable, Hashable]]:
+        """
+        Returns the unshielded colliders ``(X, Y, Z)`` of ``skeleton_``: ``X - Z - Y`` with ``X``, ``Y`` not adjacent.
+
+        With ``orient_rule=None``, ``Z`` is a collider if it is not in the separating set of ``X`` and ``Y``. With
+        ``"pvalue"`` or ``"effect"``, ``X`` and ``Y`` are tested given every subset of their neighbors, and the
+        colliders are sorted from the strongest. Pairs without a separating set, i.e. removed by expert knowledge, are
+        skipped.
+        """
+        # Step 0: Validate the orientation rule and CI test.
+        if self.orient_rule not in (None, "pvalue", "effect"):
+            raise ValueError(f"orient_rule must be one of None, 'pvalue', or 'effect'. Got {self.orient_rule!r}.")
+
+        # Step 1: Without an orient_rule, a common neighbor outside the separating set is a collider.
+        colliders = []
+        if self.orient_rule is None:
+            for X, Y in combinations(sorted(self.skeleton_.nodes()), 2):
+                if self.skeleton_.has_edge(X, Y) or frozenset((X, Y)) not in self.separating_sets_:
+                    continue
+                for Z in sorted(set(self.skeleton_.neighbors(X)) & set(self.skeleton_.neighbors(Y))):
+                    if Z not in self.separating_sets_[frozenset((X, Y))]:
+                        colliders.append((X, Y, Z))
+            return colliders
+
+        if not isinstance(self.ci_test_, BaseCITest):
+            raise ValueError(
+                f"orient_rule={self.orient_rule!r} requires a BaseCITest instance, got {type(self.ci_test_).__name__}."
+            )
+
+        # Step 2: Otherwise, test X and Y given every subset of their neighbors. A common neighbor Z is a collider if
+        #         the subsets without Z give a higher p-value (or a lower effect size) than the subsets with Z.
+        candidates = []
+        for X, Y in combinations(sorted(self.skeleton_.nodes()), 2):
+            if self.skeleton_.has_edge(X, Y) or frozenset((X, Y)) not in self.separating_sets_:
+                continue
+            common_neighbors = set(self.skeleton_.neighbors(X)) & set(self.skeleton_.neighbors(Y))
+            if not common_neighbors:
+                continue
+
+            potential = sorted(
+                (set(self.skeleton_.neighbors(X)) - {Y}) | (set(self.skeleton_.neighbors(Y)) - {X}),
+                key=repr,
+            )
+            results = []
+            for size in range(min(len(potential), self.max_cond_vars) + 1):
+                for subset in combinations(potential, size):
+                    self.ci_test_(X=X, Y=Y, Z=list(subset), significance_level=self.significance_level)
+                    results.append((subset, self.ci_test_.p_value_, self.ci_test_.effect_size_))
+
+            for Z in common_neighbors:
+                if self.orient_rule == "pvalue":
+                    max_p_with = max((p for s, p, _ in results if Z in s), default=-1.0)
+                    max_p_without = max((p for s, p, _ in results if Z not in s), default=-1.0)
+                    is_collider = max_p_without > max_p_with
+                    priority = max_p_with
+                else:
+                    min_eff_with = min((e for s, _, e in results if Z in s), default=float("inf"))
+                    min_eff_without = min((e for s, _, e in results if Z not in s), default=float("inf"))
+                    is_collider = min_eff_without < min_eff_with
+                    priority = -min_eff_with
+
+                if is_collider:
+                    candidates.append((priority, X, Y, Z))
+
+        # Step 3: Sort the colliders from the strongest.
+        candidates.sort(key=lambda c: c[0])
+        for _, X, Y, Z in candidates:
+            colliders.append((X, Y, Z))
+        return colliders
 
     @staticmethod
     def _get_potential_sepsets(
