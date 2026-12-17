@@ -209,13 +209,11 @@ class UAIReader(BaseReader):
 
     def get_tables(self):
         """
-        Returns list of tuple of child variable and CPD in case of Bayesian
-        and list of tuple of scope of variables and values in case of Markov.
+        Returns list of tuple of variable scope and CPD/factor values.
 
         Returns
         -------
-        list : list of tuples of child variable and values in Bayesian
-            list of tuples of scope of variables and values in case of Markov.
+        list : list of tuples of variable scope list and values list.
 
         Examples
         --------
@@ -226,26 +224,21 @@ class UAIReader(BaseReader):
         >>> writer.write("asia.uai")
         >>> reader = UAIReader("asia.uai")
         >>> reader.get_tables() # doctest: +NORMALIZE_WHITESPACE
-        [('var_0', ['0.01', '0.99']), ('var_1', ['0.6', '0.3', '0.4', '0.7']),
-        ('var_2', ['0.9', '0.8', '0.7', '0.1', '0.1', '0.2', '0.3', '0.9']),
-        ('var_3', ['1.0', '1.0', '1.0', '0.0', '0.0', '0.0', '0.0', '1.0']),
-        ('var_4', ['0.1', '0.01', '0.9', '0.99']), ('var_5', ['0.5', '0.5']),
-        ('var_6', ['0.05', '0.01', '0.95', '0.99']),
-        ('var_7', ['0.98', '0.05', '0.02', '0.95'])]
+        [(['var_0'], ['0.01', '0.99']), (['var_5', 'var_1'], ['0.6', '0.3', '0.4', '0.7']),
+        (['var_3', 'var_1', 'var_2'], ['0.9', '0.8', '0.7', '0.1', '0.1', '0.2', '0.3', '0.9']),
+        (['var_6', 'var_4', 'var_3'], ['1.0', '1.0', '1.0', '0.0', '0.0', '0.0', '0.0', '1.0']),
+        (['var_5', 'var_4'], ['0.1', '0.01', '0.9', '0.99']), (['var_5'], ['0.5', '0.5']),
+        (['var_0', 'var_6'], ['0.05', '0.01', '0.95', '0.99']),
+        (['var_3', 'var_7'], ['0.98', '0.05', '0.02', '0.95'])]
         """
         tables = []
         for function in range(0, self.no_functions):
             function_variables = self.grammar.parse_string(self.network)["fun_" + str(function)]
             if isinstance(function_variables, int):
                 function_variables = [function_variables]
-            if self.network_type == "BAYES":
-                child_var = "var_" + str(function_variables[-1])
-                values = self.grammar.parse_string(self.network)["fun_values_" + str(function)]
-                tables.append((child_var, list(values)))
-            elif self.network_type == "MARKOV":
-                function_variables = ["var_" + str(var) for var in function_variables]
-                values = self.grammar.parse_string(self.network)["fun_values_" + str(function)]
-                tables.append((function_variables, list(values)))
+            function_variables = ["var_" + str(var) for var in function_variables]
+            values = self.grammar.parse_string(self.network)["fun_values_" + str(function)]
+            tables.append((function_variables, list(values)))
         return tables
 
     def read(self):
@@ -275,11 +268,12 @@ class UAIReader(BaseReader):
             model.add_edges_from(self.edges)
 
             tabular_cpds = []
-            for child_var, values in self.tables:
+            for variables, values in self.tables:
+                child_var = variables[-1]
                 states = int(self.domain[child_var])
                 values = np.fromiter(values, dtype=float)
                 values = values.reshape(states, values.size // states)
-                parents = list(model.predecessors(child_var))
+                parents = list(reversed(variables[:-1]))
                 if len(parents) == 0:
                     tabular_cpds.append(TabularCPD(child_var, states, values))
                 else:
