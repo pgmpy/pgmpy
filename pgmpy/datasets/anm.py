@@ -68,6 +68,14 @@ class AdditiveNoiseModel(BaseSimulatedDataset):
         *,
         rng: int | np.random.Generator | None = None,
     ):
+        self.dag = dag
+        self.n_nodes = n_nodes
+        self.edge_prob = edge_prob
+        self.noise = noise
+        self.function_type = function_type
+        self.weight = weight
+        self.rng = rng
+
         structure_rng, _ = np.random.default_rng(rng).spawn(2)
         if dag is not None:
             if not isinstance(dag, DAG):
@@ -77,9 +85,9 @@ class AdditiveNoiseModel(BaseSimulatedDataset):
                     "dag was provided; n_nodes and edge_prob are ignored.",
                     UserWarning,
                 )
-            self.dag = dag
+            self._dag = dag
         else:
-            self.dag = DAG.get_random(n_nodes=n_nodes, edge_prob=edge_prob, rng=structure_rng)
+            self._dag = DAG.get_random(n_nodes=n_nodes, edge_prob=edge_prob, rng=structure_rng)
 
         if isinstance(weight, (tuple, list)):
             if len(weight) != 2:
@@ -89,15 +97,10 @@ class AdditiveNoiseModel(BaseSimulatedDataset):
 
         funcs = list(function_type)
         self._mechanisms = {}
-        for child in nx.topological_sort(self.dag):
-            for parent in self.dag.predecessors(child):
+        for child in nx.topological_sort(self._dag):
+            for parent in self._dag.predecessors(child):
                 w = structure_rng.uniform(*weight) if isinstance(weight, (tuple, list)) else weight
                 self._mechanisms[(parent, child)] = (structure_rng.choice(funcs), w)
-
-        self.noise = noise
-        self.function_type = function_type
-        self.weight = weight
-        self.rng = rng
 
     def load_dataframe(self, n_samples: int | None = None) -> pd.DataFrame:
         """Sample data from the generated Additive Noise Model.
@@ -115,13 +118,13 @@ class AdditiveNoiseModel(BaseSimulatedDataset):
         pd.DataFrame
         """
         _, rng = np.random.default_rng(self.rng).spawn(2)
-        topo_order = list(nx.topological_sort(self.dag))
+        topo_order = list(nx.topological_sort(self._dag))
         n = n_samples if n_samples is not None else 1000
 
-        data = pd.DataFrame(0.0, index=range(n), columns=list(self.dag.nodes()))
+        data = pd.DataFrame(0.0, index=range(n), columns=list(self._dag.nodes()))
 
         for node in topo_order:
-            parents = list(self.dag.predecessors(node))
+            parents = list(self._dag.predecessors(node))
 
             if self.noise is None:
                 noise_vals = rng.normal(0, 1, size=n)
@@ -158,4 +161,4 @@ class AdditiveNoiseModel(BaseSimulatedDataset):
         -------
         DAG
         """
-        return self.dag
+        return self._dag
