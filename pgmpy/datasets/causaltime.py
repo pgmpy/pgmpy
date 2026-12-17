@@ -25,6 +25,13 @@ class _CausalTimeDataset(BaseDataset):
     classes do not represent, so it is kept as a matrix instead of being converted to a graph.
     Consequently, pgmpy's graph-based metrics do not accept the ground truth directly.
 
+    The released matrix is the paper's hypothetical causal graph ``H``: the upper-left
+    observed-variable block of the full ``2 * n_variables`` actual causal graph. Its diagonal is
+    one for every variable because the generator always conditions each variable on its own past
+    values, so it represents self-dependence in the lagged graph. For the PM2.5 and traffic
+    subsets, ``H`` is built from pairwise geographic distances and is symmetric, so it encodes
+    proximity rather than edge orientation. The benchmark evaluates predictions against ``H``.
+
     The data files are not yet hosted on the Hugging Face Hub. Until redistribution permissions
     are confirmed, loading these datasets from the Hub will fail; the test suite uses local
     fixtures instead.
@@ -45,6 +52,10 @@ class _CausalTimeDataset(BaseDataset):
 
     data_url = "data/gen_data.npy"
     ground_truth_url = "ground.truth/graph.npy"
+    expert_knowledge_url = None
+
+    categorical_variables = []
+    ordinal_variables = dict()
 
     @staticmethod
     def _variable_names(n_variables: int) -> list[str]:
@@ -64,9 +75,11 @@ class _CausalTimeDataset(BaseDataset):
         ----------
         n_samples : int, optional
             Number of independent series to return. If None, all series are returned. If greater
-            than the number of available series, all series are returned with a warning.
+            than the number of available series, all series are returned with a warning. Sampled
+            series are renumbered ``0`` to ``n_samples - 1`` in the ``sample`` index level.
         rng : int, numpy.random.Generator, or None, default None
-            Source of randomness, passed to ``numpy.random.default_rng``.
+            Source of randomness, passed to ``numpy.random.default_rng``. If None, fresh entropy is drawn from the
+            operating system, so results are not reproducible.
 
         Returns
         -------

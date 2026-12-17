@@ -132,18 +132,23 @@ dataset.data.shape        # (480 * 40, 20)
 
 Only the observed channels are exposed; the residual channels in the raw `gen_data.npy` files are
 not. The `n_samples` tag counts independent series, so `load_dataset(name, n_samples=100)` returns
-100 complete series (`100 * 40` rows). These rows are not independent and identically distributed,
-so pgmpy's static causal discovery estimators should not be applied to them directly.
+100 complete series (`100 * 40` rows), renumbered `0` to `99` in the `sample` index level. These
+rows are not independent and identically distributed, so pgmpy's static causal discovery estimators
+should not be applied to them directly.
 
 `ground_truth` is a binary adjacency `pandas.DataFrame` because the CausalTime matrices can contain
 cycles, reciprocal edges, symmetric edges and self-loops, which pgmpy's graph classes do not
 represent. It uses pgmpy's orientation: `ground_truth.loc[u, v] == 1` means `u -> v`. The diagonal
 entries of the released matrix are preserved, so zero them before passing the matrix to graph-based
-metrics.
+metrics. The released matrix is the benchmark's hypothetical causal graph `H`, the upper-left
+observed-variable block of the full `2N x 2N` graph. Its diagonal is one for every variable because
+the generator always conditions each variable on its own past values. For PM2.5 and traffic, `H` is
+built from pairwise geographic distances and is symmetric, so it does not orient edges.
 
 The CausalTime data files are not yet hosted on the Hugging Face Hub while redistribution
 permissions are being confirmed. The medical subset is derived from MIMIC-IV and must not be
 redistributed without permission.
+
 ## Available Datasets
 
 This table shows all datasets that `list_datasets()` returns, with the tags that you can
