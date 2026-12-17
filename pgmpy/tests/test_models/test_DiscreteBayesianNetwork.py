@@ -18,7 +18,6 @@ from pgmpy.independencies import Independencies
 from pgmpy.inference import ApproxInference, BeliefPropagation
 from pgmpy.models import DiscreteBayesianNetwork, DiscreteMarkovNetwork
 from pgmpy.parameter_estimator import DiscreteBayesianEstimator, DiscreteEM, DiscreteMLE
-from pgmpy.sampling import BayesianModelSampling
 
 
 class TestBaseModelCreation:
@@ -1054,17 +1053,109 @@ class TestBayesianNetworkFitPredict:
         assert fitted_model_em.get_cpds("B") == TabularCPD("B", 2, [[2.0 / 3], [1.0 / 3]])
 
     def test_fit_update(self):
-        model = load_model("bnlearn/asia")
-        model_copy = model.copy()
-        data = BayesianModelSampling(model).forward_sample(int(1e3))
-        model.fit_update(data, n_prev_samples=int(1e3))
-        for var in model.nodes():
-            assert model_copy.get_cpds(var).__eq__(model.get_cpds(var), atol=0.1)
+        # Prior: P(A) = [0.5, 0.5], P(B|A) = [[0.8, 0.2], [0.2, 0.8]]
+        # Data (4 rows): A=[0,0,0,1], B=[0,1,1,1] -> N(A)=[3,1], N(B|A=0)=[1,2], N(B|A=1)=[0,1]
+        base = DiscreteBayesianNetwork([("A", "B")])
+        base.add_cpds(
+            TabularCPD("A", 2, [[0.5], [0.5]]),
+            TabularCPD("B", 2, [[0.8, 0.2], [0.2, 0.8]], evidence=["A"], evidence_card=[2]),
+        )
+        data = pd.DataFrame({"A": [0, 0, 0, 1], "B": [0, 1, 1, 1]})
 
-        model = model_copy.copy()
-        model.fit_update(data)
-        for var in model.nodes():
-            assert model_copy.get_cpds(var).__eq__(model.get_cpds(var), atol=0.1)
+        # Default n_prev_samples = len(data) = 4:
+        # P(A) = [(2+3)/8, (2+1)/8] = [0.625, 0.375]
+        # P(B|A=0) = [(3.2+1)/7, (0.8+2)/7] = [0.6, 0.4]; P(B|A=1) = [0.8/5, (3.2+1)/5] = [0.16, 0.84]
+        model_default = base.copy()
+        with pytest.warns(
+            FutureWarning,
+            match="`DiscreteBayesianNetwork.fit_update` is deprecated since v1.2.0 and will be removed in v2.0.",
+        ):
+            model_default.fit_update(data)
+        np_test.assert_allclose(model_default.get_cpds("A").values, [0.625, 0.375])
+        np_test.assert_allclose(model_default.get_cpds("B").values, [[0.6, 0.16], [0.4, 0.84]])
+
+        # Explicit n_prev_samples=1:
+        # P(A) = [(0.5+3)/5, (0.5+1)/5] = [0.7, 0.3]
+        # P(B|A=0) = [(0.8+1)/4, (0.2+2)/4] = [0.45, 0.55]; P(B|A=1) = [0.2/2, (0.8+1)/2] = [0.1, 0.9]
+        model_weighted = base.copy()
+        with pytest.warns(
+            FutureWarning,
+            match="`DiscreteBayesianNetwork.fit_update` is deprecated since v1.2.0 and will be removed in v2.0.",
+        ):
+            model_weighted.fit_update(data, n_prev_samples=1)
+        np_test.assert_allclose(model_weighted.get_cpds("A").values, [0.7, 0.3])
+        np_test.assert_allclose(model_weighted.get_cpds("B").values, [[0.45, 0.1], [0.55, 0.9]])
+
+    def test_fit_warm_start(self):
+        # 1. Extra column "D" ignored, default n_prev_samples=len(data)=3 and explicit n_prev_samples=6
+        # Default (n_prev=3, data A=[0,0,1]): alpha=[1.5, 1.5], N=[2, 1] -> [3.5/6, 2.5/6] = [7/12, 5/12]
+        data_det = pd.DataFrame({"A": [0, 0], "D": [1, 2]})
+        model_def = DiscreteBayesianNetwork()
+        model_def.add_node("A")
+        model_def.add_cpds(TabularCPD("A", 2, [[0.5], [0.5]]))
+        model_def.fit(pd.DataFrame({"A": [0, 0, 1], "D": [9, 8, 7]}), warm_start=True)
+        np_test.assert_allclose(model_def.get_cpds("A").values, [7.0 / 12, 5.0 / 12])
+
+        # Explicit n_prev_samples=6, data A=[0,0]: alpha=[3, 3], N=[2, 0] -> [(3+2)/8, 3/8] = [0.625, 0.375]
+        model_explicit = DiscreteBayesianNetwork()
+        model_explicit.add_node("A")
+        model_explicit.add_cpds(TabularCPD("A", 2, [[0.5], [0.5]]))
+        model_explicit.fit(data_det, warm_start=True, n_prev_samples=6)
+        np_test.assert_allclose(model_explicit.get_cpds("A").values, [0.625, 0.375])
+
+        # 2. Sample weights: alpha=[1, 1] (n_prev=2), weighted N=[3, 1] -> [(1+3)/6, (1+1)/6] = [2/3, 1/3]
+        model_w = DiscreteBayesianNetwork()
+        model_w.add_node("A")
+        model_w.add_cpds(TabularCPD("A", 2, [[0.5], [0.5]]))
+        model_w.fit(pd.DataFrame({"A": [0, 1]}), warm_start=True, n_prev_samples=2, sample_weight=np.array([3.0, 1.0]))
+        np_test.assert_allclose(model_w.get_cpds("A").values, [2.0 / 3, 1.0 / 3])
+
+        # 3. Unfitted and partially fitted models fall back to cold MLE fit: A=[0,1,0], B=[1,0,1] -> P(A)=[2/3, 1/3]
+        fresh_data = pd.DataFrame({"A": [0, 1, 0], "B": [1, 0, 1]})
+        fresh_model = DiscreteBayesianNetwork([("A", "B")])
+        fresh_model.fit(fresh_data, warm_start=True)
+        np_test.assert_allclose(fresh_model.get_cpds("A").values, [2.0 / 3, 1.0 / 3])
+        np_test.assert_allclose(fresh_model.get_cpds("B").values, [[0.0, 1.0], [1.0, 0.0]])
+
+        partial_model = DiscreteBayesianNetwork([("A", "B")])
+        partial_model.add_cpds(TabularCPD("A", 2, [[0.5], [0.5]]))
+        partial_model.fit(fresh_data, warm_start=True)
+        np_test.assert_allclose(partial_model.get_cpds("A").values, [2.0 / 3, 1.0 / 3])
+        np_test.assert_allclose(partial_model.get_cpds("B").values, [[0.0, 1.0], [1.0, 0.0]])
+
+        # 4. Unsorted parent axis alignment: prior C|B,A has [0.1, 0.2, 0.3, 0.4] -> sorted C|A,B [0.1, 0.3, 0.2, 0.4]
+        # With n_prev=4: alpha(C=0)=[0.4, 1.2, 0.8, 1.6]; data adds C=0 at (0,0),(1,0) and C=1 at (0,1),(1,1)
+        # P(C=0|A,B) = [(0.4+1)/5, 1.2/5, (0.8+1)/5, 1.6/5] = [0.28, 0.24, 0.36, 0.32]
+        model_order = DiscreteBayesianNetwork([("A", "C"), ("B", "C")])
+        model_order.add_cpds(
+            TabularCPD("A", 2, [[0.5], [0.5]]),
+            TabularCPD("B", 2, [[0.5], [0.5]]),
+            TabularCPD(
+                "C",
+                2,
+                [[0.1, 0.2, 0.3, 0.4], [0.9, 0.8, 0.7, 0.6]],
+                evidence=["B", "A"],
+                evidence_card=[2, 2],
+            ),
+        )
+        data_order = pd.DataFrame({"A": [0, 0, 1, 1], "B": [0, 1, 0, 1], "C": [0, 1, 0, 1]})
+        model_order.fit(data_order, warm_start=True, n_prev_samples=4)
+        assert list(model_order.get_cpds("C").variables[1:]) == ["A", "B"]
+        np_test.assert_allclose(
+            model_order.get_cpds("C").get_values(),
+            [[0.28, 0.24, 0.36, 0.32], [0.72, 0.76, 0.64, 0.68]],
+        )
+
+        # 5. Error guards: custom estimator (cold and fitted) and latent variables
+        cold_model = DiscreteBayesianNetwork([("A", "B")])
+        with pytest.raises(ValueError, match="warm_start=True is not supported with a custom `estimator`"):
+            cold_model.fit(data_det, estimator=DiscreteMLE(), warm_start=True)
+        with pytest.raises(ValueError, match="warm_start=True is not supported with a custom `estimator`"):
+            fresh_model.fit(fresh_data, estimator=DiscreteMLE(), warm_start=True)
+
+        latent_model = DiscreteBayesianNetwork([("A", "B")], latents={"A"})
+        with pytest.raises(NotImplementedError, match="models with latent variables"):
+            latent_model.fit(data_det, warm_start=True)
 
     def test_dag_with_independent_node_fit(self):
         edge_list = [("A", "C"), ("B", "C")]
