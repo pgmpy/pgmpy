@@ -244,10 +244,10 @@ def test_load_causaltime_dataset(name, loader_cls, n_variables):
 
     assert dataset.name == name
     assert isinstance(dataset.data, pd.DataFrame)
-    assert dataset.data.index.names == ["sample", "time"]
+    assert dataset.data.index.names == ["instance", "time"]
     assert dataset.data.shape == (n_series * n_time_steps, fixture_variables)
     assert list(dataset.data.columns) == [f"x{i}" for i in range(fixture_variables)]
-    assert dataset.data.index.get_level_values("sample").nunique() == n_series
+    assert dataset.data.index.get_level_values("instance").nunique() == n_series
     assert dataset.data.index.get_level_values("time").nunique() == n_time_steps
     np.testing.assert_array_equal(
         dataset.data.to_numpy(),
@@ -291,7 +291,7 @@ def test_causaltime_symmetric_ground_truth():
 def test_causaltime_n_samples():
     sampled = load_dataset("causaltime_medical", n_samples=1, rng=42)
     assert sampled.data.shape == (3, 3)
-    assert sampled.data.index.get_level_values("sample").nunique() == 1
+    assert sampled.data.index.get_level_values("instance").nunique() == 1
     assert sampled.data.index.get_level_values("time").tolist() == [0, 1, 2]
 
     ds1 = load_dataset("causaltime_medical", n_samples=1, rng=42)
@@ -300,7 +300,7 @@ def test_causaltime_n_samples():
 
     with pytest.warns(UserWarning, match="series"):
         oversized = load_dataset("causaltime_medical", n_samples=99)
-    assert oversized.data.index.get_level_values("sample").nunique() == 2
+    assert oversized.data.index.get_level_values("instance").nunique() == 2
 
 
 def test_causaltime_list_datasets():

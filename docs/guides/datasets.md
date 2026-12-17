@@ -121,18 +121,19 @@ SHD().evaluate(true_causal_graph=dataset.ground_truth, est_causal_graph=proteins
 
 Some benchmarks contain multiple independent series rather than one flat table. The CausalTime
 subsets (`causaltime_medical`, `causaltime_pm25`, `causaltime_traffic`) are returned as a
-long-format `pandas.DataFrame` with a two-level index named `sample` and `time`:
+long-format `pandas.DataFrame` with a two-level index named `instance` and `time`, matching
+pgmpy's `pd-multiindex` time-series format:
 
 ```python
 # Once the CausalTime files are available on the Hub:
 dataset = load_dataset("causaltime_medical")
-dataset.data.index.names  # ["sample", "time"]
+dataset.data.index.names  # ["instance", "time"]
 dataset.data.shape        # (480 * 40, 20)
 ```
 
 Only the observed channels are exposed; the residual channels in the raw `gen_data.npy` files are
 not. The `n_samples` tag counts independent series, so `load_dataset(name, n_samples=100)` returns
-100 complete series (`100 * 40` rows), renumbered `0` to `99` in the `sample` index level. These
+100 complete series (`100 * 40` rows), renumbered `0` to `99` in the `instance` index level. These
 rows are not independent and identically distributed, so pgmpy's static causal discovery estimators
 should not be applied to them directly.
 

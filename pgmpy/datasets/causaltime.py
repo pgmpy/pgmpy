@@ -76,7 +76,7 @@ class _CausalTimeDataset(BaseDataset):
         n_samples : int, optional
             Number of independent series to return. If None, all series are returned. If greater
             than the number of available series, all series are returned with a warning. Sampled
-            series are renumbered ``0`` to ``n_samples - 1`` in the ``sample`` index level.
+            series are renumbered ``0`` to ``n_samples - 1`` in the ``instance`` index level.
         rng : int, numpy.random.Generator, or None, default None
             Source of randomness, passed to ``numpy.random.default_rng``. If None, fresh entropy is drawn from the
             operating system, so results are not reproducible.
@@ -84,7 +84,7 @@ class _CausalTimeDataset(BaseDataset):
         Returns
         -------
         pandas.DataFrame
-            A long-format DataFrame with a MultiIndex named ``("sample", "time")`` and one column
+            A long-format DataFrame with a MultiIndex named ``("instance", "time")`` and one column
             per observed variable.
         """
         raw_data = np.load(io.BytesIO(cls._get_raw_data(cls.data_url)))
@@ -106,7 +106,7 @@ class _CausalTimeDataset(BaseDataset):
         observed = raw_data[:, :, :n_variables].reshape(n_series * n_time_steps, n_variables)
         index = pd.MultiIndex.from_product(
             [range(n_series), range(n_time_steps)],
-            names=["sample", "time"],
+            names=["instance", "time"],
         )
         return pd.DataFrame(observed, index=index, columns=cls._variable_names(n_variables))
 
