@@ -125,6 +125,8 @@ class TestIndependencies:
         assert ind1 == Independencies(["X", "Y", "Z"])
         ind2 = Independencies()
         assert ind2 == Independencies()
+        assert str(ind1) == "(X ⟂ Y | Z)"
+        assert str(ind2) == "Independencies()"
 
     def test_add_assertions(self):
         ind1 = Independencies(["X", "Y", "Z"])

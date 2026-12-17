@@ -4,8 +4,7 @@ import io
 from skbase.base import BaseObject
 from skbase.lookup import all_objects
 
-from pgmpy.base import DAG
-from pgmpy.readwrite import BIFReader
+from pgmpy.readwrite import BIFReader, DagittyReader
 from pgmpy.utils.hf_hub import read_hf_file
 
 
@@ -81,7 +80,7 @@ class DAGMixin:
 
     @classmethod
     def load_model_object(cls):
-        return DAG.from_dagitty(string=cls._get_raw_data().decode("utf-8"))
+        return DagittyReader(string=cls._get_raw_data().decode("utf-8")).read()
 
 
 def load_model(name: str):

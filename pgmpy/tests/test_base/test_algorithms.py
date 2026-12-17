@@ -339,6 +339,75 @@ class TestGraphAlgorithmMixin:
         with pytest.raises(ValueError, match="not in graph"):
             core.is_mseparated("A", "Q")
 
+    def test_get_possible_dsep(self):
+        # Expected sets from pcalg 2.7.11: qreach(x, amat) for every node x.
+        graph = _CoreGraph(
+            edge_list=[
+                ("A", "B", "o>"),
+                ("C", "B", "o>"),
+                ("C", "D", "oo"),
+                ("A", "E", "oo"),
+                ("A", "F", "oo"),
+                ("E", "F", "oo"),
+                ("E", "G", "oo"),
+                ("F", "G", "oo"),
+                ("G", "H", "oo"),
+            ]
+        )
+        expected = {
+            "A": {"B", "C", "E", "F", "G"},
+            "B": {"A", "C"},
+            "C": {"A", "B", "D"},
+            "D": {"C"},
+            "E": {"A", "F", "G"},
+            "F": {"A", "E", "G"},
+            "G": {"A", "E", "F", "H"},
+            "H": {"G"},
+        }
+        for node, possible_dsep in expected.items():
+            assert graph.get_possible_dsep(node=node) == possible_dsep
+
+    def test_has_uncovered_pd_path(self):
+        graph = _CoreGraph(edge_list=[("A", "B", "->"), ("B", "C", "o>"), ("C", "D", "oo")])
+
+        assert graph.has_uncovered_pd_path(source="A", first="B", target="D") is True
+        assert graph.has_uncovered_pd_path(source="D", first="C", target="A") is False
+
+        graph.add_edge("A", "C", "oo")
+
+        assert graph.has_uncovered_pd_path(source="A", first="B", target="D") is False
+        assert graph.has_uncovered_pd_path(source="A", first="C", target="D") is True
+
+        # Only a non-simple uncovered walk <A, B, C, D, E, B, F, T> exists (A-F covers <A, B, F>): must return False.
+        walk_only = _CoreGraph(
+            edge_list=[
+                ("A", "B", "oo"),
+                ("B", "C", "oo"),
+                ("C", "D", "oo"),
+                ("D", "E", "oo"),
+                ("E", "B", "oo"),
+                ("B", "F", "oo"),
+                ("F", "T", "oo"),
+                ("A", "F", "oo"),
+            ]
+        )
+        assert walk_only.has_uncovered_pd_path(source="A", first="B", target="T") is False
+
+        # Chain of 30 uncovered diamonds with an unreachable target finishes in polynomial time.
+        diamond_edges = []
+        for i in range(30):
+            diamond_edges.extend(
+                [
+                    (f"V{i}", f"A{i}", "oo"),
+                    (f"V{i}", f"B{i}", "oo"),
+                    (f"A{i}", f"V{i + 1}", "oo"),
+                    (f"B{i}", f"V{i + 1}", "oo"),
+                ]
+            )
+        diamonds = _CoreGraph(edge_list=diamond_edges)
+        diamonds.add_node("T")
+        assert diamonds.has_uncovered_pd_path(source="V0", first="A0", target="T") is False
+
     def test_check_new_unshielded_collider(self):
         graph = _CoreGraph()
 
@@ -369,3 +438,145 @@ class TestGraphAlgorithmMixin:
     #     assert set(subgraph.nodes()) == {"A", "B", "C", "D", "E"}
     #     assert set(subgraph.get_edges(data=True)) == {("A", "B", "->"), ("B", "C", "->")}
     #     assert subgraph.latents == {"E"}
+
+
+@pytest.mark.parametrize(
+    ("graph", "exposures", "proper_causal_path_nodes", "possible_descendants", "amenable", "visible_edges"),
+    [
+        (
+            DAG([("X", "M"), ("M", "Y"), ("X", "W"), ("Z", "X"), ("Z", "Y"), ("M", "D")]),
+            ["X"],
+            {"M", "Y"},
+            {"D", "M", "Y"},
+            True,
+            {},
+        ),
+        (DAG([("X1", "X2"), ("X2", "Y"), ("X1", "M"), ("M", "Y")]), ["X1", "X2"], {"M", "Y"}, {"M", "Y"}, True, {}),
+        (
+            PDAG(edge_list=[("X", "M", "--"), ("M", "Y", "->"), ("X", "W", "->"), ("Z", "Y", "->")]),
+            ["X"],
+            {"M", "Y"},
+            {"M", "W", "X", "Y"},
+            False,
+            {("X", "W"): True, ("X", "M"): False},
+        ),
+        (
+            PDAG(edge_list=[("A", "X", "->"), ("B", "X", "->"), ("X", "Y", "->"), ("A", "Y", "->")]),
+            ["X"],
+            {"Y"},
+            {"Y"},
+            True,
+            {("A", "X"): True, ("X", "Y"): True},
+        ),
+        (
+            ADMG(edge_list=[("Z", "X", "->"), ("X", "Y", "->"), ("X", "Y", "<>")]),
+            ["X"],
+            {"Y"},
+            {"Y"},
+            True,
+            {("Z", "X"): True, ("X", "Y"): True},
+        ),
+        (
+            MAG(edge_list=[("C", "V", "->"), ("V", "X", "<>"), ("V", "Y", "->"), ("X", "Y", "->")]),
+            ["X"],
+            {"Y"},
+            {"Y"},
+            True,
+            {("C", "V"): False, ("X", "Y"): True},
+        ),
+        (
+            MAG(edge_list=[("Z", "X", "<>"), ("Z", "Y", "->"), ("X", "Y", "->")]),
+            ["X"],
+            {"Y"},
+            {"Y"},
+            False,
+            {("X", "Y"): False},
+        ),
+        # PAGs from the pcalg 2.7.11 gac examples, with expected values from gac(type = "pag") and visibleEdge
+        (
+            _CoreGraph(edge_list=[("A", "X", "oo"), ("X", "B", "oo"), ("X", "Y", "oo"), ("B", "Y", "oo")]),
+            ["X"],
+            {"B", "Y"},
+            {"A", "B", "X", "Y"},
+            False,
+            {("X", "Y"): False},
+        ),
+        (
+            _CoreGraph(edge_list=[("A", "X", "<-"), ("X", "B", "->"), ("X", "Y", "->"), ("B", "Y", "->")]),
+            ["X"],
+            {"B", "Y"},
+            {"B", "Y"},
+            False,
+            {("X", "A"): False, ("X", "B"): False, ("X", "Y"): False, ("B", "Y"): False},
+        ),
+        (
+            _CoreGraph(edge_list=[("A", "X", "->"), ("X", "B", "->"), ("X", "Y", "->"), ("B", "Y", "->")]),
+            ["X"],
+            {"B", "Y"},
+            {"B", "Y"},
+            True,
+            {("A", "X"): False, ("X", "B"): True, ("X", "Y"): True, ("B", "Y"): False},
+        ),
+        (
+            _CoreGraph(
+                edge_list=[
+                    ("A", "X", "o>"),
+                    ("B", "X", "o>"),
+                    ("X", "Y", "->"),
+                    ("X", "C", "->"),
+                    ("X", "D", "<o"),
+                    ("Y", "C", "<o"),
+                    ("Y", "D", "<-"),
+                    ("C", "D", "<-"),
+                ]
+            ),
+            ["X"],
+            {"C", "Y"},
+            {"C", "Y"},
+            True,
+            {("X", "Y"): True, ("X", "C"): True, ("D", "Y"): False, ("D", "C"): False},
+        ),
+        (
+            _CoreGraph(
+                edge_list=[
+                    ("A", "X", "o>"),
+                    ("B", "X", "o>"),
+                    ("X", "C", "->"),
+                    ("X", "D", "<>"),
+                    ("Y", "C", "<-"),
+                    ("Y", "D", "<-"),
+                    ("C", "D", "<>"),
+                ]
+            ),
+            ["X"],
+            {"C", "Y"},
+            {"C", "Y"},
+            True,
+            {("X", "C"): True, ("C", "Y"): True, ("D", "Y"): True},
+        ),
+        (
+            _CoreGraph(
+                edge_list=[
+                    ("A", "X1", "o>"),
+                    ("X1", "B", "<o"),
+                    ("X1", "C", "->"),
+                    ("X1", "Y", "->"),
+                    ("C", "D", "->"),
+                    ("D", "Y", "<>"),
+                    ("D", "X2", "->"),
+                ]
+            ),
+            ["X1", "X2"],
+            {"Y"},
+            {"Y"},
+            True,
+            {("X1", "C"): True, ("X1", "Y"): True, ("C", "D"): True, ("D", "X2"): True},
+        ),
+    ],
+)
+def test_proper_causal_paths(graph, exposures, proper_causal_path_nodes, possible_descendants, amenable, visible_edges):
+    assert graph.get_proper_causal_path_nodes(exposures=exposures, outcomes=iter(["Y"])) == proper_causal_path_nodes
+    assert graph.get_possible_descendants(nodes=proper_causal_path_nodes) == possible_descendants
+    assert graph.is_amenable(exposures=iter(exposures), outcomes=["Y"]) is amenable
+    for (u, v), visible in visible_edges.items():
+        assert graph.is_visible_edge(u=u, v=v) is visible
