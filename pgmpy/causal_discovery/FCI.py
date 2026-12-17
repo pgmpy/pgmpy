@@ -121,6 +121,7 @@ class FCI(_ConstraintMixin, BaseCausalDiscovery):
         "identifiable_graph": "pag",
         "requires_target": False,
         "capability:multivariate": True,
+        "capability:missing_values": False,
         "capability:expert_knowledge": ["forbidden_edges", "required_edges", "search_space", "temporal_order"],
         "assumption:causal_sufficiency": False,
         "assumption:acyclicity": True,
