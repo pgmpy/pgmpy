@@ -139,8 +139,9 @@ should not be applied to them directly.
 `ground_truth` is a binary adjacency `pandas.DataFrame` because the CausalTime matrices can contain
 cycles, reciprocal edges, symmetric edges and self-loops, which pgmpy's graph classes do not
 represent. It uses pgmpy's orientation: `ground_truth.loc[u, v] == 1` means `u -> v`. The diagonal
-entries of the released matrix are preserved, so zero them before passing the matrix to graph-based
-metrics. The released matrix is the benchmark's hypothetical causal graph `H`, the upper-left
+entries of the released matrix are preserved, so zero them before further processing. Graph-based
+metrics such as `SHD` accept only `DAG` or `PDAG` objects; do not pass this DataFrame to them
+directly. The released matrix is the benchmark's hypothetical causal graph `H`, the upper-left
 observed-variable block of the full `2N x 2N` graph. Its diagonal is one for every variable because
 the generator always conditions each variable on its own past values. For PM2.5 and traffic, `H` is
 built from pairwise geographic distances and is symmetric, so it does not orient edges.
