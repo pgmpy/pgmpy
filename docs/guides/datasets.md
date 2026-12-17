@@ -89,6 +89,8 @@ Each loaded dataset has these attributes:
 
 - **`data`**: The data table as a `pandas.DataFrame`. Give it directly to `estimator.fit(data)`.
 - **`ground_truth`**: The true causal graph, if the dataset has one. Use it with supervised metrics.
+  For time-series benchmarks such as CausalTime, this is a binary adjacency `pandas.DataFrame`
+  instead; see [Time-series datasets](#time-series-datasets).
 - **`expert_knowledge`**: Domain constraints, if the dataset has them. Use them with discovery
   algorithms.
 - **`interventions`**: For interventional datasets, the interventions applied to each row of `data`.
@@ -114,6 +116,40 @@ est = PC(expert_knowledge=dataset.expert_knowledge, return_type="dag").fit(X)
 proteins = est.causal_graph_.subgraph(dataset.data.columns).copy()
 SHD().evaluate(true_causal_graph=dataset.ground_truth, est_causal_graph=proteins)
 ```
+
+## Time-series datasets
+
+Some benchmarks contain multiple independent series rather than one flat table. The CausalTime
+subsets (`causaltime_medical`, `causaltime_pm25`, `causaltime_traffic`) are returned as a
+long-format `pandas.DataFrame` with a two-level index named `instance` and `time`, matching
+pgmpy's `pd-multiindex` time-series format:
+
+```python
+# Once the CausalTime files are available on the Hub:
+dataset = load_dataset("causaltime_medical")
+dataset.data.index.names  # ["instance", "time"]
+dataset.data.shape        # (480 * 40, 20)
+```
+
+Only the observed channels are exposed; the residual channels in the raw `gen_data.npy` files are
+not. The `n_samples` tag counts independent series, so `load_dataset(name, n_samples=100)` returns
+100 complete series (`100 * 40` rows), renumbered `0` to `99` in the `instance` index level. These
+rows are not independent and identically distributed, so pgmpy's static causal discovery estimators
+should not be applied to them directly.
+
+`ground_truth` is a binary adjacency `pandas.DataFrame` because the CausalTime matrices can contain
+cycles, reciprocal edges, symmetric edges and self-loops, which pgmpy's graph classes do not
+represent. It uses pgmpy's orientation: `ground_truth.loc[u, v] == 1` means `u -> v`. The diagonal
+entries of the released matrix are preserved, so zero them before further processing. Graph-based
+metrics such as `SHD` accept only `DAG` or `PDAG` objects; do not pass this DataFrame to them
+directly. The released matrix is the benchmark's hypothetical causal graph `H`, the upper-left
+observed-variable block of the full `2N x 2N` graph. Its diagonal is one for every variable because
+the generator always conditions each variable on its own past values. For PM2.5 and traffic, `H` is
+built from pairwise geographic distances and is symmetric, so it does not orient edges.
+
+The CausalTime data files are not yet hosted on the Hugging Face Hub while redistribution
+permissions are being confirmed. The medical subset is derived from MIMIC-IV and must not be
+redistributed without permission.
 
 ## Available Datasets
 

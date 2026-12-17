@@ -1,9 +1,13 @@
+import io
+
+import numpy as np
 import pandas as pd
 import pytest
 
 from pgmpy.base import DAG
 from pgmpy.causal_discovery import ExpertKnowledge
 from pgmpy.datasets import list_datasets, load_dataset
+from pgmpy.datasets.causaltime import CausalTimeMedical, CausalTimePM25, CausalTimeTraffic
 from pgmpy.datasets.sachs import SachsMixed
 
 ALL_DATASETS = [
@@ -19,6 +23,9 @@ ALL_DATASETS = [
     "boston_housing",
     "causalbench_k562",
     "causalbench_rpe1",
+    "causaltime_medical",
+    "causaltime_pm25",
+    "causaltime_traffic",
     "cities",
     "college_plans",
     "contraceptive_method",
@@ -217,3 +224,86 @@ def test_static_dataset_n_samples():
     ds1 = load_dataset("sachs_discrete", n_samples=50, rng=42)
     ds2 = load_dataset("sachs_discrete", n_samples=50, rng=42)
     pd.testing.assert_frame_equal(ds1.data, ds2.data)
+
+
+CAUSALTIME_DATASETS = [
+    ("causaltime_medical", CausalTimeMedical, 20),
+    ("causaltime_pm25", CausalTimePM25, 36),
+    ("causaltime_traffic", CausalTimeTraffic, 20),
+]
+
+
+@pytest.mark.parametrize(("name", "loader_cls", "n_variables"), CAUSALTIME_DATASETS)
+def test_load_causaltime_dataset(name, loader_cls, n_variables):
+    dataset = load_dataset(name)
+
+    raw_data = np.load(io.BytesIO(loader_cls._get_raw_data(loader_cls.data_url)))
+    raw_graph = np.load(io.BytesIO(loader_cls._get_raw_data(loader_cls.ground_truth_url)))
+    n_series, n_time_steps, n_channels = raw_data.shape
+    fixture_variables = n_channels // 2
+
+    assert dataset.name == name
+    assert isinstance(dataset.data, pd.DataFrame)
+    assert dataset.data.index.names == ["instance", "time"]
+    assert dataset.data.shape == (n_series * n_time_steps, fixture_variables)
+    assert list(dataset.data.columns) == [f"x{i}" for i in range(fixture_variables)]
+    assert dataset.data.index.get_level_values("instance").nunique() == n_series
+    assert dataset.data.index.get_level_values("time").nunique() == n_time_steps
+    np.testing.assert_array_equal(
+        dataset.data.to_numpy(),
+        raw_data[:, :, :fixture_variables].reshape(-1, fixture_variables),
+    )
+
+    ground_truth = dataset.ground_truth
+    assert isinstance(ground_truth, pd.DataFrame)
+    assert ground_truth.shape == (fixture_variables, fixture_variables)
+    assert list(ground_truth.index) == list(dataset.data.columns)
+    assert list(ground_truth.columns) == list(dataset.data.columns)
+    assert set(np.unique(ground_truth.to_numpy())) <= {0, 1}
+    np.testing.assert_array_equal(ground_truth.to_numpy(), raw_graph.T.astype(int))
+
+    assert dataset.tags["has_ground_truth"] is True
+    assert dataset.tags["is_simulated"] is True
+    assert dataset.tags["is_continuous"] is True
+    assert dataset.tags["n_variables"] == n_variables
+    assert dataset.tags["n_samples"] == 480
+
+
+def test_causaltime_ground_truth_orientation_and_self_loops():
+    ground_truth = load_dataset("causaltime_medical").ground_truth
+
+    # The released matrix stores the effect on the row and the cause on the column.
+    assert ground_truth.loc["x1", "x0"] == 1
+    assert ground_truth.loc["x0", "x1"] == 0
+    assert ground_truth.loc["x2", "x1"] == 1
+    assert ground_truth.loc["x1", "x2"] == 0
+
+    # The diagonal entries of the released matrix are preserved.
+    assert all(ground_truth.loc[f"x{i}", f"x{i}"] == 1 for i in range(3))
+
+
+def test_causaltime_symmetric_ground_truth():
+    for name in ["causaltime_pm25", "causaltime_traffic"]:
+        ground_truth = load_dataset(name).ground_truth
+        np.testing.assert_array_equal(ground_truth.to_numpy(), ground_truth.to_numpy().T)
+
+
+def test_causaltime_n_samples():
+    sampled = load_dataset("causaltime_medical", n_samples=1, rng=42)
+    assert sampled.data.shape == (3, 3)
+    assert sampled.data.index.get_level_values("instance").nunique() == 1
+    assert sampled.data.index.get_level_values("time").tolist() == [0, 1, 2]
+
+    ds1 = load_dataset("causaltime_medical", n_samples=1, rng=42)
+    ds2 = load_dataset("causaltime_medical", n_samples=1, rng=42)
+    pd.testing.assert_frame_equal(ds1.data, ds2.data)
+
+    with pytest.warns(UserWarning, match="series"):
+        oversized = load_dataset("causaltime_medical", n_samples=99)
+    assert oversized.data.index.get_level_values("instance").nunique() == 2
+
+
+def test_causaltime_list_datasets():
+    matching = list_datasets(is_simulated=True, has_ground_truth=True, is_continuous=True)
+    for name, _, _ in CAUSALTIME_DATASETS:
+        assert name in matching
