@@ -41,7 +41,8 @@ dependencies = [
 
 [project.optional-dependencies]
 torch = [
-  "torch>=2.5",
+  # torch 2.16.0 removed torch.jit.script (breaking pyro-ppl) and changed tensor reduction dispatch.
+  "torch>=2.5,<2.16",
   "pyro-ppl>=1.9.1",
 ]
 optional = [
