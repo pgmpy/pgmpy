@@ -158,8 +158,7 @@ class DagittyReader(BaseReader):
         model_class = LinearGaussianBayesianNetwork if betas else DAG
         model = model_class(ebunch=edges)
         model.add_nodes_from(nodes)
-        for role, variables in roles.items():
-            model.with_role(role=role, variables=variables, inplace=True)
+        model.with_roles(roles, inplace=True)
         if not betas:
             return model
 
