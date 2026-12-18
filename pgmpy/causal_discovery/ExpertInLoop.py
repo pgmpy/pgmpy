@@ -1,16 +1,18 @@
 from __future__ import annotations
 
-from itertools import combinations, pairwise
+from itertools import combinations
 
 import networkx as nx
 import pandas as pd
 from sklearn.base import clone
+from sklearn.exceptions import ConvergenceWarning
 
 from pgmpy import config
 from pgmpy.base import DAG
 from pgmpy.causal_discovery._base import BaseCausalDiscovery
 from pgmpy.ci_tests import get_ci_test
 from pgmpy.global_vars import logger
+from pgmpy.utils._warnings import _warn_external
 
 
 class ExpertInLoop(BaseCausalDiscovery):
@@ -256,7 +258,7 @@ class ExpertInLoop(BaseCausalDiscovery):
         temp_dag = dag.copy()
         temp_dag.add_edges_from([(u, v)])
         for cycle in nx.simple_cycles(temp_dag):
-            for x, y in pairwise(cycle):
+            for x, y in zip(cycle, cycle[1:] + cycle[:1]):
                 if not ((x == u) and (y == v)):
                     Z = set(cycle) - {x, y}
                     ci_test.run_test(X=x, Y=y, Z=Z)
@@ -308,8 +310,18 @@ class ExpertInLoop(BaseCausalDiscovery):
         dag.add_edges_from(required_edges)
         self.ci_test_ = get_ci_test(test=self.ci_test, data=X)
 
+        visited_states = set()
         while True:
-            # Step 1: Compute effects and p-values between every combination of variables
+            # Step 1: Stop if the search returns to an earlier state, else compute effects and p-values between every
+            #         combination of variables.
+            state = (frozenset(dag.edges()), frozenset(blacklist))
+            if state in visited_states:
+                _warn_external(
+                    "ExpertInLoop did not converge: the search returned to an earlier graph. Returning that graph.",
+                    ConvergenceWarning,
+                )
+                break
+            visited_states.add(state)
             all_effects = self._test_all(dag=dag, ci_test=self.ci_test_, data=X)
 
             # Edge case: if only 1 feature, no combinations exist

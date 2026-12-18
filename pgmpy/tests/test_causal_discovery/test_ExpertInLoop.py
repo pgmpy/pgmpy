@@ -2,10 +2,13 @@
 Tests for the sklearn-compatible ExpertInLoop class in pgmpy.causal_discovery
 """
 
+from contextlib import nullcontext
+
 import networkx as nx
 import numpy as np
 import pandas as pd
 import pytest
+from sklearn.exceptions import ConvergenceWarning
 from sklearn.utils.estimator_checks import parametrize_with_checks
 
 from pgmpy.base import DAG
@@ -446,24 +449,6 @@ class StrongCI(BaseCITest):
         return (0.5, 0.001)
 
 
-class MockCI(BaseCITest):
-    def __init__(self, data):
-        self.data = data
-        super().__init__()
-
-    def run_test(self, X, Y, Z):
-        if {X, Y} == {"A", "B"}:
-            self.statistic_ = 0.01
-            self.effect_size_ = 0.01
-            self.p_value_ = 0.9
-            return (self.statistic_, self.p_value_)
-        else:
-            self.statistic_ = 0.5
-            self.effect_size_ = 0.5
-            self.p_value_ = 0.001
-            return (self.statistic_, self.p_value_)
-
-
 class TestBreakCycle:
     def test_all_weak_edges_removed(self, fake_ci_estimator, simple_dag):
         estimator, data = fake_ci_estimator
@@ -495,27 +480,23 @@ class TestBreakCycle:
 
         assert result == []
 
-    def test_selective_removal(self, fake_ci_estimator, simple_dag):
+    @pytest.mark.parametrize("weak_pair", [("A", "B"), ("B", "C")])
+    def test_selective_removal(self, fake_ci_estimator, simple_dag, weak_pair):
         estimator, data = fake_ci_estimator
-
-        # def mock_ci_test(X, Y, Z, data, boolean):
-        #     # A->B is weak, everything else is strong
-        #     if set([X, Y]) == {"A", "B"}:
-        #         return (0.01, 0.9)
-        #     return (0.5, 0.001)
+        effects = {frozenset(pair): 0.5 for pair in [("A", "B"), ("A", "C"), ("B", "C")]}
+        effects[frozenset(weak_pair)] = 0.01
 
         result = estimator._break_cycle(
             simple_dag,
             "C",
             "A",
-            ci_test=MockCI(data),
+            ci_test=TableCI(data, effects),
             data=data,
             effect_size_threshold=0.05,
             pval_threshold=0.05,
         )
 
-        assert ("B", "C") not in result
-        assert ("C", "A") not in result
+        assert result == [weak_pair]
 
     def test_new_edge_never_in_result(self, fake_ci_estimator, simple_dag):
         estimator, data = fake_ci_estimator
@@ -632,7 +613,7 @@ class TableCI(BaseCITest):
 
 
 @pytest.mark.parametrize(
-    ("effects", "conditional", "true_edges", "required_edges", "expected_edges"),
+    ("effects", "conditional", "true_edges", "required_edges", "expected_edges", "converges"),
     [
         # A required edge is kept even though the data shows no association for it.
         (
@@ -641,6 +622,7 @@ class TableCI(BaseCITest):
             [("A", "C")],
             [("A", "B")],
             {("A", "B"), ("A", "C")},
+            True,
         ),
         # B -> A is removed once C explains the A-B association, although the pair is tested as (A, B).
         (
@@ -649,6 +631,7 @@ class TableCI(BaseCITest):
             [("B", "A"), ("C", "A")],
             [],
             {("C", "A")},
+            True,
         ),
         # B -> C would close the cycle B -> C -> A -> B and no cycle edge is removable, so it is skipped.
         (
@@ -657,10 +640,22 @@ class TableCI(BaseCITest):
             [("A", "B"), ("C", "A"), ("B", "C")],
             [],
             {("A", "B"), ("C", "A")},
+            True,
+        ),
+        # The search cycles {} -> {C -> B} -> {C -> B, A -> B} -> {A -> B} -> {}, so it stops with a warning.
+        (
+            {("A", "B"): 0.01, ("A", "C"): 0.01, ("B", "C"): 0.2},
+            {("A", "B"): 0.2, ("B", "C"): 0.01},
+            [("C", "B"), ("A", "B")],
+            [],
+            set(),
+            False,
         ),
     ],
 )
-def test_fit_keeps_required_edges_and_acyclicity(effects, conditional, true_edges, required_edges, expected_edges):
+def test_fit_keeps_required_edges_and_acyclicity(
+    effects, conditional, true_edges, required_edges, expected_edges, converges
+):
     data = pd.DataFrame({"A": [0.0, 1.0], "B": [0.0, 1.0], "C": [0.0, 1.0]})
     ci_test = TableCI(
         data,
@@ -672,7 +667,9 @@ def test_fit_keeps_required_edges_and_acyclicity(effects, conditional, true_edge
         ci_test=ci_test,
         expert_knowledge=ExpertKnowledge(required_edges=required_edges) if required_edges else None,
         show_progress=False,
-    ).fit(data)
+    )
+    with nullcontext() if converges else pytest.warns(ConvergenceWarning, match="did not converge"):
+        est.fit(data)
 
     assert set(est.causal_graph_.edges()) == expected_edges
     assert nx.is_directed_acyclic_graph(est.causal_graph_)
