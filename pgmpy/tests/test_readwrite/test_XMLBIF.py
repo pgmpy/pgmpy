@@ -435,3 +435,28 @@ class TestXMLBIFWriterMethodsString:
         finally:
             if os.path.exists(tmp_path):
                 os.unlink(tmp_path)
+
+    def test_state_name_collision_raises_value_error(self):
+        model = DiscreteBayesianNetwork([("A", "B")])
+        cpd_a = TabularCPD(
+            variable="A",
+            variable_card=2,
+            values=[[0.4], [0.6]],
+            state_names={"A": ["<7.5", ">=7.5"]},
+        )
+        cpd_b = TabularCPD(
+            variable="B",
+            variable_card=2,
+            values=[[0.5, 0.5], [0.5, 0.5]],
+            evidence=["A"],
+            evidence_card=[2],
+            state_names={"B": ["yes", "no"], "A": ["<7.5", ">=7.5"]},
+        )
+        model.add_cpds(cpd_a, cpd_b)
+
+        with pytest.raises(
+            ValueError,
+            match="State name collision for variable 'A': states '<7.5' and '>=7.5' both map to '_7_5'",
+        ):
+            with pytest.warns(UserWarning):
+                XMLBIFWriter(model)
