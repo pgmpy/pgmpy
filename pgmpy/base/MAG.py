@@ -27,6 +27,12 @@ class MAG(_CoreGraph):
     roles : dict, optional (default: None)
         A mapping of role name to node(s); equivalent to calling ``with_role`` for each entry.
 
+    Notes
+    -----
+    ``edges`` comes from the underlying undirected ``networkx.MultiGraph``. It lists the adjacent pairs, but the
+    order of the two nodes in a pair does not give the direction. Use ``get_edges`` to read the edges with their
+    types.
+
     Examples
     --------
     >>> from pgmpy.base import MAG

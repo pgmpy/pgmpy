@@ -63,7 +63,9 @@ class _CoreGraph(nx.MultiGraph, _GraphAlgorithms, _GraphRolesMixin, _GraphPlotti
         o>  : {u: "o", v: ">"}      <o  : {u: ">", v: "o"}      oo  : {u: "o", v: "o"}
 
     ``_to_markers`` performs the ``edge_type`` to marker-dict conversion and ``_to_edge_type`` the inverse;
-    ``get_edges`` / ``get_edge_type`` use the latter to present edges back as string codes.
+    ``get_edges`` / ``get_edge_type`` use the latter to present edges back as string codes. The ``edges`` view
+    inherited from ``networkx`` only lists adjacent pairs, in an order that does not follow the markers, so code that
+    needs directions should use ``get_edges``.
 
     Examples
     --------
