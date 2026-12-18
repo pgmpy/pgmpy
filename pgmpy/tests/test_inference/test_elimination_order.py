@@ -177,7 +177,20 @@ class TestEliminationOrderOnMarkovNetwork:
     def test_missing_cardinality_counts_as_one(self):
         graph = DiscreteMarkovNetwork([("a", "b"), ("b", "c"), ("c", "d"), ("d", "a")])
         assert MinWeight(graph).cost("a") == 1
+        assert H1(graph).cost("a") == 1
+        assert H2(graph).cost("a") == 1
         assert H6(graph).cost("a") == 0.5
+
+    @pytest.mark.parametrize(
+        ("heuristic", "expected_order"),
+        [(H1, ["b", "d", "c", "a"]), (H2, ["d", "c", "b", "a"])],
+    )
+    def test_h1_h2_do_not_enumerate_cliques(self, heuristic, expected_order, monkeypatch):
+        def fail_on_clique_enumeration(*args, **kwargs):
+            pytest.fail("H1 and H2 must not enumerate maximal cliques")
+
+        monkeypatch.setattr("pgmpy.inference.EliminationOrder.nx.find_cliques", fail_on_clique_enumeration)
+        assert heuristic(self.graph).get_elimination_order(show_progress=False) == expected_order
 
     def test_order_is_greedy_and_deterministic(self):
         assert MinFill(self.graph).get_elimination_order(show_progress=False) == ["a", "b", "c", "d"]
