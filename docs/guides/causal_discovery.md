@@ -191,6 +191,19 @@ from pgmpy.causal_discovery import MMHC
 est = MMHC(return_type="dag", show_progress=False).fit(data)
 ```
 
+### Latent confounders with FCI
+
+FCI allows unobserved common causes and returns a partial ancestral graph (PAG). A circle
+(`o`) marks an endpoint that the data cannot orient, and a bidirected edge (`<>`) shows a
+latent confounder of its two nodes.
+
+```python
+from pgmpy.causal_discovery import FCI
+
+est = FCI(show_progress=False).fit(data)
+est.causal_graph_.get_edges(data=True)
+```
+
 ### GES returning a PDAG
 
 With `return_type="pdag"`, an edge stays undirected if the data cannot show its direction.

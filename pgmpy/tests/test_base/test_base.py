@@ -366,6 +366,16 @@ class TestCoreGraph:
         with pytest.raises(ValueError, match="already exists"):
             graph.add_edge("A", "B", "->")
 
+        # fails: graph classes without parallel edges reject a second edge between a pair
+        for graph_class in [MAG, PDAG]:
+            graph = graph_class(edge_list=[("A", "B", "->")])
+            with pytest.raises(ValueError, match="already has an edge between A and B"):
+                graph.add_edge("A", "B", "--")
+        assert sorted(ADMG(edge_list=[("A", "B", "->"), ("A", "B", "<>")]).get_edges(data=True)) == [
+            ("A", "B", "->"),
+            ("A", "B", "<>"),
+        ]
+
         # fails: directed edge closing a cycle is rejected (`->` and `<-`)
         graph = _CoreGraph(edge_list=[("A", "B", "->"), ("B", "C", "->")])
 

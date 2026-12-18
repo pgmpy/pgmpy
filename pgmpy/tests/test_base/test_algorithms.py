@@ -339,6 +339,75 @@ class TestGraphAlgorithmMixin:
         with pytest.raises(ValueError, match="not in graph"):
             core.is_mseparated("A", "Q")
 
+    def test_get_possible_dsep(self):
+        # Expected sets from pcalg 2.7.11: qreach(x, amat) for every node x.
+        graph = _CoreGraph(
+            edge_list=[
+                ("A", "B", "o>"),
+                ("C", "B", "o>"),
+                ("C", "D", "oo"),
+                ("A", "E", "oo"),
+                ("A", "F", "oo"),
+                ("E", "F", "oo"),
+                ("E", "G", "oo"),
+                ("F", "G", "oo"),
+                ("G", "H", "oo"),
+            ]
+        )
+        expected = {
+            "A": {"B", "C", "E", "F", "G"},
+            "B": {"A", "C"},
+            "C": {"A", "B", "D"},
+            "D": {"C"},
+            "E": {"A", "F", "G"},
+            "F": {"A", "E", "G"},
+            "G": {"A", "E", "F", "H"},
+            "H": {"G"},
+        }
+        for node, possible_dsep in expected.items():
+            assert graph.get_possible_dsep(node=node) == possible_dsep
+
+    def test_has_uncovered_pd_path(self):
+        graph = _CoreGraph(edge_list=[("A", "B", "->"), ("B", "C", "o>"), ("C", "D", "oo")])
+
+        assert graph.has_uncovered_pd_path(source="A", first="B", target="D") is True
+        assert graph.has_uncovered_pd_path(source="D", first="C", target="A") is False
+
+        graph.add_edge("A", "C", "oo")
+
+        assert graph.has_uncovered_pd_path(source="A", first="B", target="D") is False
+        assert graph.has_uncovered_pd_path(source="A", first="C", target="D") is True
+
+        # Only a non-simple uncovered walk <A, B, C, D, E, B, F, T> exists (A-F covers <A, B, F>): must return False.
+        walk_only = _CoreGraph(
+            edge_list=[
+                ("A", "B", "oo"),
+                ("B", "C", "oo"),
+                ("C", "D", "oo"),
+                ("D", "E", "oo"),
+                ("E", "B", "oo"),
+                ("B", "F", "oo"),
+                ("F", "T", "oo"),
+                ("A", "F", "oo"),
+            ]
+        )
+        assert walk_only.has_uncovered_pd_path(source="A", first="B", target="T") is False
+
+        # Chain of 30 uncovered diamonds with an unreachable target finishes in polynomial time.
+        diamond_edges = []
+        for i in range(30):
+            diamond_edges.extend(
+                [
+                    (f"V{i}", f"A{i}", "oo"),
+                    (f"V{i}", f"B{i}", "oo"),
+                    (f"A{i}", f"V{i + 1}", "oo"),
+                    (f"B{i}", f"V{i + 1}", "oo"),
+                ]
+            )
+        diamonds = _CoreGraph(edge_list=diamond_edges)
+        diamonds.add_node("T")
+        assert diamonds.has_uncovered_pd_path(source="V0", first="A0", target="T") is False
+
     def test_check_new_unshielded_collider(self):
         graph = _CoreGraph()
 

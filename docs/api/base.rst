@@ -12,5 +12,6 @@ The graph classes that pgmpy models, discovery algorithms, and causal methods us
    ~pgmpy.base.PDAG
    ~pgmpy.base.ADMG
    ~pgmpy.base.MAG
+   ~pgmpy.base.PAG
    ~pgmpy.base.SimpleCausalModel
    ~pgmpy.base.UndirectedGraph
