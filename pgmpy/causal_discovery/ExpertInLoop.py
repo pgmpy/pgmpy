@@ -1,16 +1,18 @@
 from __future__ import annotations
 
-from itertools import combinations, pairwise
+from itertools import combinations
 
 import networkx as nx
 import pandas as pd
 from sklearn.base import clone
+from sklearn.exceptions import ConvergenceWarning
 
 from pgmpy import config
 from pgmpy.base import DAG
 from pgmpy.causal_discovery._base import BaseCausalDiscovery
 from pgmpy.ci_tests import get_ci_test
 from pgmpy.global_vars import logger
+from pgmpy.utils._warnings import _warn_external
 
 
 class ExpertInLoop(BaseCausalDiscovery):
@@ -256,7 +258,7 @@ class ExpertInLoop(BaseCausalDiscovery):
         temp_dag = dag.copy()
         temp_dag.add_edges_from([(u, v)])
         for cycle in nx.simple_cycles(temp_dag):
-            for x, y in pairwise(cycle):
+            for x, y in zip(cycle, cycle[1:] + cycle[:1]):
                 if not ((x == u) and (y == v)):
                     Z = set(cycle) - {x, y}
                     ci_test.run_test(X=x, Y=y, Z=Z)
@@ -292,12 +294,12 @@ class ExpertInLoop(BaseCausalDiscovery):
 
         # Resolve expert knowledge into forbidden/required edges via a cloned, fit ExpertKnowledge (mirrors `PC`).
         forbidden_edges = set()
-        required_edges = []
+        required_edges = set()
         if self.expert_knowledge is not None:
             expert_knowledge = clone(self.expert_knowledge)
             expert_knowledge.fit(X)
             forbidden_edges = expert_knowledge.forbidden_edges_
-            required_edges = list(expert_knowledge.required_edges_)
+            required_edges = set(expert_knowledge.required_edges_)
 
         # Blacklist of excluded unordered pairs: seeded with pairs forbidden both ways; also grows during the run.
         blacklist = {frozenset((u, v)) for (u, v) in forbidden_edges if (v, u) in forbidden_edges}
@@ -308,22 +310,32 @@ class ExpertInLoop(BaseCausalDiscovery):
         dag.add_edges_from(required_edges)
         self.ci_test_ = get_ci_test(test=self.ci_test, data=X)
 
+        visited_states = set()
         while True:
-            # Step 1: Compute effects and p-values between every combination of variables
+            # Step 1: Stop if the search returns to an earlier state, else compute effects and p-values between every
+            #         combination of variables.
+            state = (frozenset(dag.edges()), frozenset(blacklist))
+            if state in visited_states:
+                _warn_external(
+                    "ExpertInLoop did not converge: the search returned to an earlier graph. Returning that graph.",
+                    ConvergenceWarning,
+                )
+                break
+            visited_states.add(state)
             all_effects = self._test_all(dag=dag, ci_test=self.ci_test_, data=X)
 
             # Edge case: if only 1 feature, no combinations exist
             if all_effects.empty:
                 break
 
-            # Step 2: Remove any edges between variables that are not sufficiently associated
+            # Step 2: Remove any edges between variables that are not sufficiently associated, except required edges.
             edge_effects = all_effects[all_effects.edge_present]
             edge_effects = edge_effects[
                 (edge_effects.effect < self.effect_size_threshold) & (edge_effects.p_val > self.pval_threshold)
             ]
-            remove_edges = list(edge_effects.loc[:, ("u", "v")].to_records(index=False))
-            for edge in remove_edges:
-                dag.remove_edge(edge[0], edge[1])
+            remove_edges = [(u, v) if dag.has_edge(u, v) else (v, u) for u, v in zip(edge_effects.u, edge_effects.v)]
+            remove_edges = [edge for edge in remove_edges if edge not in required_edges]
+            dag.remove_edges_from(remove_edges)
 
             # Step 3: Add edge between variables which have significant association
             # Step 3.1: Find edges that are not present in the DAG but have significant association
@@ -338,7 +350,7 @@ class ExpertInLoop(BaseCausalDiscovery):
                 nonedge_effects = nonedge_effects[keep]
 
             # Step 3.3: Exit loop if all correlations in data are explained by the model
-            if (edge_effects.shape[0] == 0) and (nonedge_effects.shape[0] == 0):
+            if (len(remove_edges) == 0) and (nonedge_effects.shape[0] == 0):
                 break
 
             # If there are only removals and no candidate additions, continue
@@ -373,7 +385,8 @@ class ExpertInLoop(BaseCausalDiscovery):
 
             # Step 3.6: Handle the edge direction
             # 1. If the orientation source returns None, do not add the edge
-            # 2. If new edge creates a cycle, try to resolve it
+            # 2. If new edge creates a cycle, try to resolve it by removing weak, non-required edges on the cycle.
+            #    If the cycle remains, skip the new edge.
             # 3. Otherwise, add the edge
             if edge_direction is None:
                 logger.info(f"No orientation was determined for candidate pair {u} - {v}. Skipping it.")
@@ -388,9 +401,15 @@ class ExpertInLoop(BaseCausalDiscovery):
                     effect_size_threshold=self.effect_size_threshold,
                     pval_threshold=self.pval_threshold,
                 )
-                blacklist.update(frozenset(e) for e in edges_to_remove)
+                edges_to_remove = [edge for edge in edges_to_remove if edge not in required_edges]
                 dag.remove_edges_from(edges_to_remove)
-                dag.add_edges_from([(edge_direction[0], edge_direction[1])])
+                if nx.has_path(dag, edge_direction[1], edge_direction[0]):
+                    dag.add_edges_from(edges_to_remove)
+                    logger.info(f"Adding {edge_direction[0]} -> {edge_direction[1]} would create a cycle. Skipping it.")
+                    blacklist.add(frozenset((u, v)))
+                else:
+                    blacklist.update(frozenset(e) for e in edges_to_remove)
+                    dag.add_edges_from([edge_direction])
             else:
                 dag.add_edges_from([edge_direction])
 
