@@ -612,3 +612,67 @@ def test_pairwise_estimator(sign):
     est.fit(data)
 
     assert set(est.causal_graph_.edges()) == {("A", "B"), ("B", "C")}
+
+
+class TableCI(BaseCITest):
+    """CI test that looks up the effect size of each pair; `conditional` gives it when Z is non-empty."""
+
+    def __init__(self, data, effects, conditional=None):
+        self.data = data
+        self.effects = effects
+        self.conditional = conditional or {}
+        super().__init__()
+
+    def run_test(self, X, Y, Z):
+        pair = frozenset((X, Y))
+        self.effect_size_ = self.conditional.get(pair, self.effects[pair]) if Z else self.effects[pair]
+        self.statistic_ = self.effect_size_
+        self.p_value_ = 0.001 if self.effect_size_ >= 0.05 else 0.9
+        return (self.statistic_, self.p_value_)
+
+
+@pytest.mark.parametrize(
+    ("effects", "conditional", "true_edges", "required_edges", "expected_edges"),
+    [
+        # A required edge is kept even though the data shows no association for it.
+        (
+            {("A", "B"): 0.01, ("A", "C"): 0.5, ("B", "C"): 0.01},
+            {},
+            [("A", "C")],
+            [("A", "B")],
+            {("A", "B"), ("A", "C")},
+        ),
+        # B -> A is removed once C explains the A-B association, although the pair is tested as (A, B).
+        (
+            {("A", "B"): 0.9, ("A", "C"): 0.5, ("B", "C"): 0.01},
+            {("A", "B"): 0.01},
+            [("B", "A"), ("C", "A")],
+            [],
+            {("C", "A")},
+        ),
+        # B -> C would close the cycle B -> C -> A -> B and no cycle edge is removable, so it is skipped.
+        (
+            {("A", "B"): 0.5, ("A", "C"): 0.5, ("B", "C"): 0.5},
+            {},
+            [("A", "B"), ("C", "A"), ("B", "C")],
+            [],
+            {("A", "B"), ("C", "A")},
+        ),
+    ],
+)
+def test_fit_keeps_required_edges_and_acyclicity(effects, conditional, true_edges, required_edges, expected_edges):
+    data = pd.DataFrame({"A": [0.0, 1.0], "B": [0.0, 1.0], "C": [0.0, 1.0]})
+    ci_test = TableCI(
+        data,
+        effects={frozenset(k): v for k, v in effects.items()},
+        conditional={frozenset(k): v for k, v in conditional.items()},
+    )
+    est = ExpertInLoop(
+        pairwise_estimator=OraclePairwise(true_edges),
+        ci_test=ci_test,
+        expert_knowledge=ExpertKnowledge(required_edges=required_edges) if required_edges else None,
+        show_progress=False,
+    ).fit(data)
+
+    assert set(est.causal_graph_.edges()) == expected_edges
+    assert nx.is_directed_acyclic_graph(est.causal_graph_)
