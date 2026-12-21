@@ -1,9 +1,11 @@
 import itertools
+from itertools import product
 
 import networkx as nx
 import pytest
 
 from pgmpy.base import DAG, PDAG
+from pgmpy.example_models import load_model
 
 
 def v_structures(edges, pdag):
@@ -145,6 +147,15 @@ class TestPDAG:
         assert pdag.has_semidirected_path("A", "D", blocked_nodes={"C"}) is False
         assert pdag.has_semidirected_path("A", "B", ignore_direct_edge=True) is False
 
+    def test_is_dconnected(self):
+        dag = load_model("bnlearn/asia")
+        cpdag = dag.to_pdag()
+        assert cpdag.undirected_edges
+        for start, end in product(dag.nodes(), repeat=2):
+            for observed in [[], ["either"], ["lung", "bronc"], ["smoke", "dysp"]]:
+                expected = dag.is_dconnected(start=start, end=end, observed=observed)
+                assert cpdag.is_dconnected(start=start, end=end, observed=observed) == expected
+
     def test_acyclic(self):
         ebunch = [("A", "B", "->"), ("B", "C", "--")]
         PDAG(ebunch)
@@ -279,12 +290,15 @@ class TestPDAG:
         pdag = PDAG(
             edge_list=[("A", "B", "->"), ("C", "B", "->"), ("C", "D", "--"), ("D", "A", "--")],
             latents=["A"],
+            roles={"exposures": "C", "outcomes": "B"},
         )
         dag = pdag.to_dag()
         assert ("A", "B") in dag.edges()
         assert ("C", "B") in dag.edges()
         assert not ((("A", "D") in dag.edges()) and (("C", "D") in dag.edges()))
         assert dag.latents == {"A"}
+        assert dag.get_role("exposures") == ["C"]
+        assert dag.get_role("outcomes") == ["B"]
         assert len(dag.edges()) == 4
 
         # PDAG no: 2  No possibility of creation of v-structure.
