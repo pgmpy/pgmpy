@@ -23,13 +23,12 @@ from pgmpy.factors.discrete import (
     JointProbabilityDistribution,
     TabularCPD,
 )
-from pgmpy.models._file_io import _FileIOMixin
 from pgmpy.models.DiscreteMarkovNetwork import DiscreteMarkovNetwork
 from pgmpy.utils import compat_fns
 from pgmpy.utils._random import _rename_to_rng
 
 
-class DiscreteBayesianNetwork(_FileIOMixin, DAG):
+class DiscreteBayesianNetwork(DAG):
     """
     Initializes a Discrete Bayesian Network.
 

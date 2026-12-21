@@ -47,6 +47,7 @@ Constraint and Hybrid Discovery
    :nosignatures:
 
    ~pgmpy.causal_discovery.PC
+   ~pgmpy.causal_discovery.FCI
    ~pgmpy.causal_discovery.MMHC
    ~pgmpy.causal_discovery.SP
 
