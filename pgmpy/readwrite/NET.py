@@ -140,9 +140,15 @@ class NETWriter(BaseWriter):
         string: CPT format of .net files
         """
         cpt = self.tables[var_name]
-        cpt_array = np.moveaxis(compat_fns.to_numpy(cpt, decimals=8), 0, -1)
-        # avoid truncated output when serializing to str
-        cpt_string = np.array2string(cpt_array, threshold=np.inf, max_line_width=np.inf)
+        cpt_array = np.moveaxis(compat_fns.to_numpy(cpt), 0, -1)
+        # avoid truncated output and preserve full float precision when serializing to str
+        cpt_string = np.array2string(
+            cpt_array,
+            threshold=np.inf,
+            max_line_width=np.inf,
+            floatmode="unique",
+            suppress_small=False,
+        )
         net_cpt_string = cpt_string.replace("[", "(").replace("]", ")").replace(". ", ".0 ").replace(".)", ".0)")
         # Genie does not read potentials such as 1. therefore last line adds .0 to those
         return net_cpt_string
