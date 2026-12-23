@@ -72,6 +72,7 @@ typing = [
   "pandas-stubs",
   "scipy-stubs",
   "types-networkx",
+  "types-tqdm",
 ]
 docs = [
   "sphinx>=5.0",
@@ -191,8 +192,6 @@ project-excludes = [
 ]
 
 [tool.pyrefly.errors]
-missing-import = "ignore"
-untyped-import = "ignore"
 bad-override = false
 
 [tool.ruff]

@@ -129,7 +129,7 @@ class AdditiveNoiseModel(BaseSimulatedDataset):
                 noise_vals = np.asarray(self.noise.rvs(size=n, random_state=rng)).flatten()
             elif hasattr(self.noise, "sample"):
                 # skpro's .sample() has no random_state arg and draws from numpy's legacy global RNG.
-                skpro_seed = rng.integers(0, 2**32 - 1)
+                skpro_seed = int(rng.integers(0, 2**32 - 1))
                 global_state = np.random.get_state()  # noqa: NPY002
                 try:
                     np.random.seed(skpro_seed)  # noqa: NPY002

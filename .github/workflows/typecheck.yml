@@ -10,6 +10,9 @@ on:
   pull_request:
   merge_group:
 
+permissions:
+  contents: read
+
 jobs:
   pyrefly:
     name: pyrefly
@@ -31,7 +34,7 @@ jobs:
       - name: Install dependencies
         run: |
           pip install --upgrade pip
-          pip install .[optional,typing]
+          pip install -c devtools/typecheck_constraints.txt .[optional,typing]
 
       - name: Print installed packages
         run: pip freeze
