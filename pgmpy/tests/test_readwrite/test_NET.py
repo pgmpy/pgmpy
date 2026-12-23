@@ -410,6 +410,7 @@ def test_netwriter_preserves_small_probabilities():
     model.add_node("A")
     model.add_cpds(TabularCPD("A", 2, [[1e-10], [1 - 1e-10]]))
 
-    serialized = str(NETWriter(model))
+    with np.printoptions(legacy="1.13", formatter={"float_kind": lambda x: f"{x:.2f}"}):
+        serialized = str(NETWriter(model))
     restored = NETReader(string=serialized).read()
     assert restored.get_cpds("A").get_values().ravel().tolist() == [1e-10, 1 - 1e-10]
