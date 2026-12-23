@@ -3,10 +3,10 @@ import pandas as pd
 from sklearn.base import clone
 from sklearn.utils.estimator_checks import check_estimator
 
-from pgmpy.base import ADMG, DAG, MAG, PDAG
-from pgmpy.causal_discovery._base import _BaseCausalDiscovery
+from pgmpy.base import ADMG, DAG, MAG, PAG, PDAG
+from pgmpy.causal_discovery._base import BaseCausalDiscovery
 
-VALID_GRAPH_TYPES = (DAG, PDAG, MAG, ADMG)
+VALID_GRAPH_TYPES = (DAG, PDAG, MAG, ADMG, PAG)
 
 EXPECTED_FAILED_SKLEARN_CHECKS = {
     "check_fit_score_takes_y": ("Causal discovery estimators do not take y parameter in score method."),
@@ -64,7 +64,7 @@ def _make_test_data(data_type, n_samples=200, n_features=3, seed=42):
         raise ValueError(f"data_type must be one of 'discrete', 'continuous', or 'mixed'. Got: {data_type!r}")
 
 
-def check_causal_discovery(estimator, data_type):
+def check_causal_discovery(estimator, data_type, expected_failed_checks=None):
     """Run all convention checks on a causal-discovery estimator.
 
     Parameters
@@ -76,10 +76,18 @@ def check_causal_discovery(estimator, data_type):
         The kind of synthetic data to generate for fitting.
         One of ``"discrete"``, ``"continuous"``, or ``"mixed"``.
 
+    expected_failed_checks : dict, optional
+        Extra sklearn checks that are expected to fail for this estimator, mapping
+        the check name to the reason. These are added to the checks in
+        ``EXPECTED_FAILED_SKLEARN_CHECKS``, which fail for all causal discovery
+        estimators.
+
     Raises
     ------
     TypeError
-        If the estimator does not inherit from ``_BaseCausalDiscovery``.
+        If the estimator does not inherit from ``BaseCausalDiscovery``.
+    ValueError
+        If ``data_type`` is not in the estimator's ``data_types`` tag.
     AssertionError
         If any check fails.
 
@@ -99,12 +107,17 @@ def check_causal_discovery(estimator, data_type):
     """
     name = type(estimator).__name__
 
-    # Check 1: Must inherit from _BaseCausalDiscovery.
-    if not isinstance(estimator, _BaseCausalDiscovery):
+    # Check 1: Must inherit from BaseCausalDiscovery.
+    if not isinstance(estimator, BaseCausalDiscovery):
         raise TypeError(
-            f"{name} does not inherit from _BaseCausalDiscovery. All causal discovery "
-            f"algorithms must inherit from pgmpy.causal_discovery._base._BaseCausalDiscovery."
+            f"{name} does not inherit from BaseCausalDiscovery. All causal discovery "
+            f"algorithms must inherit from pgmpy.causal_discovery._base.BaseCausalDiscovery."
         )
+
+    # Check 1.1: data_type must be listed in the estimator's `data_types` tag.
+    supported_types = type(estimator).get_class_tag("data_types")
+    if data_type not in supported_types:
+        raise ValueError(f"{name} supports {supported_types} data, but data_type={data_type!r} was given.")
 
     # Check 2: Must have a _fit method.
     assert hasattr(estimator, "_fit") and callable(estimator._fit), f"{name} does not implement a `_fit` method."
@@ -154,5 +167,5 @@ def check_causal_discovery(estimator, data_type):
         sklearn_estimator.set_params(return_type="dag")
     check_estimator(
         sklearn_estimator,
-        expected_failed_checks=EXPECTED_FAILED_SKLEARN_CHECKS,
+        expected_failed_checks={**EXPECTED_FAILED_SKLEARN_CHECKS, **(expected_failed_checks or {})},
     )
