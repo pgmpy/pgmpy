@@ -67,6 +67,12 @@ tests = [
   "jsonschema",
   "sempler",
 ]
+typing = [
+  "pyrefly==1.5.3",
+  "pandas-stubs",
+  "scipy-stubs",
+  "types-networkx",
+]
 docs = [
   "sphinx>=5.0",
   "ipython",
@@ -111,6 +117,83 @@ pgmpy = [
 addopts = "--ignore=pgmpy/estimators/StructureScore.py --ignore=pgmpy/readwrite/PomdpX.py --ignore=pgmpy/extern/tabulate.py --ignore=pgmpy/models/SEM.py --ignore=pgmpy/sampling/base.py"
 norecursedirs = [".git", "ignore", "build", "__pycache__"]
 filterwarnings = ["default"]
+
+[tool.pyrefly]
+project-includes = ["pgmpy"]
+python-version = "3.12"
+check-unannotated-defs = false
+replace-untyped-imports-with-any = ["*"]
+project-excludes = [
+  "pgmpy/extern",
+  "pgmpy/tests",
+  "pgmpy/base/DAG.py",
+  "pgmpy/base/SimpleCausalModel.py",
+  "pgmpy/base/_algorithms.py",
+  "pgmpy/base/_base.py",
+  "pgmpy/base/_mixin_roles.py",
+  "pgmpy/base/_plotting.py",
+  "pgmpy/causal_discovery/ANM.py",
+  "pgmpy/causal_discovery/BootstrapEstimator.py",
+  "pgmpy/causal_discovery/ChowLiu.py",
+  "pgmpy/causal_discovery/ExhaustiveSearch.py",
+  "pgmpy/causal_discovery/ExpertInLoop.py",
+  "pgmpy/causal_discovery/FCI.py",
+  "pgmpy/causal_discovery/HillClimbSearch.py",
+  "pgmpy/causal_discovery/IGCI.py",
+  "pgmpy/causal_discovery/LLMPairwise.py",
+  "pgmpy/causal_discovery/PC.py",
+  "pgmpy/causal_discovery/R2Sort.py",
+  "pgmpy/causal_discovery/SP.py",
+  "pgmpy/causal_discovery/TAN.py",
+  "pgmpy/causal_discovery/VarSort.py",
+  "pgmpy/causal_discovery/_base.py",
+  "pgmpy/causal_discovery/bivariate_scores.py",
+  "pgmpy/ci_tests/_base.py",
+  "pgmpy/ci_tests/generalized_cov.py",
+  "pgmpy/ci_tests/hotelling_lawley.py",
+  "pgmpy/ci_tests/kci.py",
+  "pgmpy/ci_tests/pillai_trace.py",
+  "pgmpy/ci_tests/roys_largest_root.py",
+  "pgmpy/ci_tests/wilks_lambda.py",
+  "pgmpy/datasets/__init__.py",
+  "pgmpy/datasets/_base.py",
+  "pgmpy/estimators/BayesianEstimator.py",
+  "pgmpy/estimators/PC.py",
+  "pgmpy/factors/discrete/CPD.py",
+  "pgmpy/factors/discrete/DiscreteFactor.py",
+  "pgmpy/inference/ApproxInference.py",
+  "pgmpy/inference/__init__.py",
+  "pgmpy/metrics/_base.py",
+  "pgmpy/models/DiscreteBayesianNetwork.py",
+  "pgmpy/models/FunctionalBayesianNetwork.py",
+  "pgmpy/models/LinearGaussianBayesianNetwork.py",
+  "pgmpy/parameter_estimator/discrete_bayesian.py",
+  "pgmpy/parameter_estimator/linear_gaussian_mle.py",
+  "pgmpy/parameterization/_base.py",
+  "pgmpy/parameterization/adapters/distribution.py",
+  "pgmpy/parameterization/adapters/sklearn.py",
+  "pgmpy/parameterization/adapters/skpro.py",
+  "pgmpy/parameterization/cpds/linear_gaussian.py",
+  "pgmpy/parameterization/cpds/tabular.py",
+  "pgmpy/parameterization/distributions/nominal.py",
+  "pgmpy/readwrite/dagitty.py",
+  "pgmpy/readwrite/lavaan.py",
+  "pgmpy/sampling/Sampling.py",
+  "pgmpy/structure_score/bdeu.py",
+  "pgmpy/structure_score/bds.py",
+  "pgmpy/structure_score/k2.py",
+  "pgmpy/structure_score/log_likelihood.py",
+  "pgmpy/utils/_random.py",
+  "pgmpy/utils/covariance_regression.py",
+  "pgmpy/utils/mathext.py",
+  "pgmpy/utils/tabular.py",
+  "pgmpy/utils/utils.py",
+]
+
+[tool.pyrefly.errors]
+missing-import = "ignore"
+untyped-import = "ignore"
+bad-override = false
 
 [tool.ruff]
 line-length = 120

@@ -291,7 +291,7 @@ class DoubleMLRegressor(BaseCausalPrediction):
         #           compute in-sample predictions.
         self.outcome_est_ = []
         self.treatment_est_ = []
-        if int(self.n_folds) == 1:
+        if self.n_folds == 1:
             outcome_est.fit(covariates_df, outcome_df, sample_weight=sample_weight)
             outcome_pred = outcome_est.predict(covariates_df)
 
@@ -304,7 +304,7 @@ class DoubleMLRegressor(BaseCausalPrediction):
         # Step 3.2: If n_folds > 1, perform cross-fitting and compute out-of-sample predictions.
         else:
             splitter = KFold(
-                n_splits=self.n_folds, shuffle=True, random_state=int(np.random.default_rng(self.rng).integers(2**32))
+                n_splits=self.n_folds, shuffle=True, random_state=np.random.default_rng(self.rng).integers(2**32)
             )
 
             outcome_pred = pd.Series(0.0, index=df.index)
