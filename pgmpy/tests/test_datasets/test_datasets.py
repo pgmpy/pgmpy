@@ -19,6 +19,8 @@ ALL_DATASETS = [
     "causalbench_k562",
     "causalbench_rpe1",
     "cities",
+    "coat_randomized",
+    "coat_self_selected",
     "college_plans",
     "contraceptive_method",
     "cover_type",
@@ -180,6 +182,42 @@ def test_population_threshold_rdd_italy_tags():
     assert tags["is_simulated"] is False
     assert PopulationThresholdRDDItaly.categorical_variables == ["macro_area"]
     assert PopulationThresholdRDDItaly.missing_values_marker == "NA"
+
+
+def test_coat_tags():
+    from pgmpy.datasets.coat import CoatRandomized, CoatSelfSelected
+
+    assert "coat_randomized" in list_datasets()
+    assert "coat_self_selected" in list_datasets()
+    assert "coat_randomized" not in list_datasets(is_continuous=True)
+    assert "coat_self_selected" not in list_datasets(is_continuous=True)
+    assert "coat_randomized" not in list_datasets(has_ground_truth=True)
+    assert "coat_self_selected" not in list_datasets(has_ground_truth=True)
+
+    for dataset_class, name, n_samples in [
+        (CoatSelfSelected, "coat_self_selected", 6960),
+        (CoatRandomized, "coat_randomized", 4640),
+    ]:
+        tags = dataset_class.get_class_tags()
+        assert tags["name"] == name
+        assert tags["n_samples"] == n_samples
+        assert tags["n_variables"] == 9
+        assert tags["has_missing_data"] is False
+        assert tags["has_ground_truth"] is False
+        assert tags["is_simulated"] is False
+        assert tags["is_discrete"] is True
+        assert tags["is_ordinal"] is True
+        assert dataset_class.categorical_variables == [
+            "user_gender",
+            "user_age",
+            "user_location",
+            "user_fashioninterest",
+            "item_gender",
+            "item_jackettype",
+            "item_color",
+            "item_onfrontpage",
+        ]
+        assert dataset_class.ordinal_variables == {"rating": [1, 2, 3, 4, 5]}
 
 
 def test_invalid_input():
