@@ -1,0 +1,5 @@
+numpy==2.5.5
+pandas-stubs==3.1.2.261202
+scipy-stubs==1.18.1.2
+types-networkx==3.7.0.20261221
+types-tqdm==4.70.0.20261217
