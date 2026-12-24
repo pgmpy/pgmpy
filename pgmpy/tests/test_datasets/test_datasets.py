@@ -17,6 +17,7 @@ ALL_DATASETS = [
     "auto_mpg",
     "blue_driver",
     "boston_housing",
+    "causal_rivers_flood",
     "causalbench_k562",
     "causalbench_rpe1",
     "cities",
@@ -74,7 +75,7 @@ def test_list_datasets():
 
 
 def test_load_dataset():
-    for dataset_name in ["sachs_discrete"]:
+    for dataset_name in ["sachs_discrete", "causal_rivers_flood"]:
         dataset = load_dataset(dataset_name)
         assert dataset.name == dataset_name
         assert dataset.data.shape == (
@@ -100,6 +101,37 @@ def test_load_dataset():
     assert "sachs_mixed" in list_datasets(has_expert_knowledge=True)
     proteins = SachsMixed.load_expert_knowledge().temporal_order[1]
     assert proteins == list(load_dataset("sachs_discrete").data.columns)
+
+
+def test_causal_rivers_flood():
+    dataset = load_dataset("causal_rivers_flood")
+    assert dataset.name == "causal_rivers_flood"
+    assert dataset.data.shape == (3010, 42)
+    assert "datetime" not in dataset.data.columns
+    assert dataset.data.index.name == "datetime"
+    assert isinstance(dataset.data.index, pd.DatetimeIndex)
+    assert dataset.tags["has_index_col"] is True
+    assert dataset.tags["has_missing_data"] is True
+    assert dataset.tags["has_ground_truth"] is True
+    assert dataset.tags["is_continuous"] is True
+    assert dataset.data.isna().any().any()
+    assert isinstance(dataset.ground_truth, DAG)
+    assert len(dataset.ground_truth.nodes()) == 42
+    assert len(dataset.ground_truth.edges()) == 42
+
+    sampled = load_dataset("causal_rivers_flood", n_samples=100, rng=42)
+    assert sampled.data.shape == (100, 42)
+    assert sampled.data.index.name == "datetime"
+    assert isinstance(sampled.data.index, pd.DatetimeIndex)
+    assert sampled.data.index.is_monotonic_increasing
+
+    sampled_repeat = load_dataset("causal_rivers_flood", n_samples=100, rng=42)
+    pd.testing.assert_frame_equal(sampled.data, sampled_repeat.data)
+
+    with pytest.warns(UserWarning, match="Requested"):
+        oversized = load_dataset("causal_rivers_flood", n_samples=999999)
+    assert oversized.data.shape == (3010, 42)
+    assert isinstance(oversized.data.index, pd.DatetimeIndex)
 
 
 def test_load_covariance_dataset():
