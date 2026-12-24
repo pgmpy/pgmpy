@@ -37,7 +37,7 @@ class BDs(BDeu):
     Parameters
     ----------
     data : pandas.DataFrame
-        DataFrame where each column represents a discrete variable. Missing values should be set to `numpy.nan`.
+        DataFrame where each column represents a discrete variable. Complete data without missing values is required.
     equivalent_sample_size : int, optional
         Equivalent sample size used to define the Dirichlet hyperparameters.
     state_names : dict, optional
@@ -76,6 +76,7 @@ class BDs(BDeu):
         "name": "bds",
         "data_types": ["discrete"],
         "default_for": None,
+        "capability:missing_values": False,
     }
 
     def structure_prior_ratio(self, operation) -> float:

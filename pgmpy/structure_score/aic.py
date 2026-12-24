@@ -19,7 +19,7 @@ class AIC(LogLikelihood):
     Parameters
     ----------
     data : pandas.DataFrame
-        DataFrame where each column represents a discrete variable. Missing values should be set to `numpy.nan`.
+        DataFrame where each column represents a discrete variable. Complete data without missing values is required.
     state_names : dict, optional
         Dictionary mapping each variable to its discrete states. If not specified, the unique values observed in the
         data are used.
@@ -56,6 +56,7 @@ class AIC(LogLikelihood):
         "name": "aic-d",
         "data_types": ["discrete"],
         "default_for": None,
+        "capability:missing_values": False,
     }
 
     def _local_score(self, variable: Hashable, parents: tuple[Hashable, ...]) -> float:
