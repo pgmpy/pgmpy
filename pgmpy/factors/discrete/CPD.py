@@ -656,7 +656,7 @@ class TabularCPD(DiscreteFactor):
                 if inplace:
                     variables = [self.variables[0]] + new_order
                     cardinality = [self.variable_card] + [card_map[var] for var in new_order]
-                    super().__init__(variables, cardinality, new_values.flatten())
+                    super().__init__(variables, cardinality, new_values.flatten(), state_names=self.state_names)
                     return self.get_values()
                 else:
                     return new_values.reshape(
