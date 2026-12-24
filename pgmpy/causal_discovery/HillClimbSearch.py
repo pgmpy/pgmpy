@@ -117,7 +117,7 @@ class HillClimbSearch(_ScoreMixin, BaseCausalDiscovery):
     >>> hc = HillClimbSearch(scoring_method="bic-d")
     >>> hc.fit(df)
     HillClimbSearch(scoring_method='bic-d')
-    >>> _ = hc.causal_graph_.edges()
+    >>> _ = hc.causal_graph_.get_edges()
 
     Use expert knowledge to constrain the search:
 
