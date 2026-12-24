@@ -27,6 +27,7 @@ The current maintainers of the project are:
 
 - **Nimish Purohit** ([@Nimish-4](https://github.com/Nimish-4))
 - **Raunak Dev** ([@DARHWOLF](https://github.com/DARHWOLF))
+- **DaeHyun Kim** ([@daehyun99](https://github.com/daehyun99))
 
 Emeritus Maintainers and Leads:
 

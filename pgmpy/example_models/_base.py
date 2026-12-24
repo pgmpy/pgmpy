@@ -4,8 +4,7 @@ import io
 from skbase.base import BaseObject
 from skbase.lookup import all_objects
 
-from pgmpy.base import DAG
-from pgmpy.readwrite import BIFReader
+from pgmpy.readwrite import BIFReader, DagittyReader
 from pgmpy.utils.hf_hub import read_hf_file
 
 
@@ -26,18 +25,15 @@ class BaseExampleModel(BaseObject):
         "is_hybrid": bool,
     }
 
-    repo_id = "pgmpy/example_models"
-    revision = "main"
-
     @classmethod
     def _get_raw_data(cls) -> bytes:
         """
         Fetches the model file from the Hugging Face Hub cache.
         """
         return read_hf_file(
-            repo_id=cls.repo_id,
+            repo_id="pgmpy/example_models",
             filename=cls.data_url,
-            revision=cls.revision,
+            revision="main",
         )
 
 
@@ -84,7 +80,7 @@ class DAGMixin:
 
     @classmethod
     def load_model_object(cls):
-        return DAG.from_dagitty(string=cls._get_raw_data().decode("utf-8"))
+        return DagittyReader(string=cls._get_raw_data().decode("utf-8")).read()
 
 
 def load_model(name: str):

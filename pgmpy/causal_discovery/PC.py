@@ -1,5 +1,4 @@
 from collections.abc import Callable, Hashable
-from itertools import combinations
 
 import pandas as pd
 from sklearn.base import clone
@@ -120,7 +119,7 @@ class PC(_ConstraintMixin, BaseCausalDiscovery):
 
     >>> from pgmpy.example_models import load_model
     >>> model = load_model("bnlearn/alarm")
-    >>> df = model.simulate(n_samples=1000, seed=42)
+    >>> df = model.simulate(n_samples=1000, rng=42)
 
     Use the PC algorithm to learn the causal structure from data:
 
@@ -267,13 +266,8 @@ class PC(_ConstraintMixin, BaseCausalDiscovery):
         For each pair of non-adjacent nodes ``X``, ``Y``, if a common neighbor ``Z``
         is identified as a collider, the edges are oriented as ``X`` -> ``Z`` <- ``Y``.
 
-        When ``orient_rule`` is ``None``, ``Z`` is a collider if it is not in the
-        separating set of ``X`` and ``Y``. When ``orient_rule`` is ``"pvalue"`` or
-        ``"effect"``, CI tests are run over all subsets of neighbors (MaxP) and
-        candidates are sorted by strength before orienting.
-
-        Uses ``self.skeleton_``, ``self.separating_sets_``, ``self.orient_rule``,
-        ``self.ci_test_``, ``self.significance_level``, and ``self.max_cond_vars``.
+        The colliders are found by ``_get_colliders`` with ``orient_rule``. When two colliders
+        conflict, the first one is kept.
 
         Parameters
         ----------
@@ -296,87 +290,27 @@ class PC(_ConstraintMixin, BaseCausalDiscovery):
         >>> import numpy as np
         >>> from pgmpy.causal_discovery import PC
         >>> from pgmpy.example_models import load_model
-        >>> df = load_model("bnlearn/cancer").simulate(int(1e3), seed=42)
+        >>> df = load_model("bnlearn/cancer").simulate(int(1e3), rng=42)
         >>> est = PC(ci_test='chi_square').fit(df)
         >>> pdag = est._orient_colliders()
         >>> sorted(pdag.get_edges(data=False))
-        [('Pollution', 'Cancer'), ('Xray', 'Cancer')]
+        [('Smoker', 'Cancer'), ('Xray', 'Cancer')]
         """
 
-        skeleton = self.skeleton_
-        separating_sets = self.separating_sets_
-        orient_rule = self.orient_rule
-
-        colliders = []
-        if orient_rule is None:
-            for X, Y in combinations(sorted(skeleton.nodes()), 2):
-                if skeleton.has_edge(X, Y):
-                    continue
-                sepset = separating_sets.get(frozenset((X, Y)))
-                if sepset is None:
-                    # This edge was removed by expert knowledge. Ignore.
-                    continue
-                for Z in sorted(set(skeleton.neighbors(X)) & set(skeleton.neighbors(Y))):
-                    if Z not in sepset:
-                        colliders.append((X, Y, Z))
-        else:
-            significance_level = self.significance_level
-            max_cond_vars = self.max_cond_vars
-
-            candidates = []
-            for X, Y in combinations(sorted(skeleton.nodes()), 2):
-                if skeleton.has_edge(X, Y):
-                    continue
-                if frozenset((X, Y)) not in separating_sets:
-                    # This edge was removed by expert knowledge. Ignore.
-                    continue
-                common_neighbors = set(skeleton.neighbors(X)) & set(skeleton.neighbors(Y))
-                if not common_neighbors:
-                    continue
-
-                potential = sorted(
-                    (set(skeleton.neighbors(X)) - {Y}) | (set(skeleton.neighbors(Y)) - {X}),
-                    key=repr,
-                )
-
-                results = []
-                for size in range(min(len(potential), max_cond_vars) + 1):
-                    for subset in combinations(potential, size):
-                        self.ci_test_(X, Y, list(subset), significance_level=significance_level)
-                        results.append((subset, self.ci_test_.p_value_, self.ci_test_.effect_size_))
-
-                for Z in common_neighbors:
-                    if orient_rule == "pvalue":
-                        max_p_with = max((p for s, p, _ in results if Z in s), default=-1.0)
-                        max_p_without = max((p for s, p, _ in results if Z not in s), default=-1.0)
-                        is_collider = max_p_without > max_p_with
-                        priority = max_p_with
-                    else:
-                        min_eff_with = min((e for s, _, e in results if Z in s), default=float("inf"))
-                        min_eff_without = min((e for s, _, e in results if Z not in s), default=float("inf"))
-                        is_collider = min_eff_without < min_eff_with
-                        priority = -min_eff_with
-
-                    if is_collider:
-                        candidates.append((priority, X, Y, Z))
-
-            candidates.sort(key=lambda c: c[0])
-            colliders = [(X, Y, Z) for _, X, Y, Z in candidates]
-
-        pdag = PDAG(edge_list=[(u, v, "--") for u, v in skeleton.edges()])
-        pdag.add_nodes_from(skeleton.nodes())
+        pdag = PDAG(edge_list=[(u, v, "--") for u, v in self.skeleton_.edges()])
+        pdag.add_nodes_from(self.skeleton_.nodes())
 
         # Orient the edges fixed by the temporal ordering first: an edge between two tiers must
         # point from the earlier tier to the later one. The collider guard below then skips any
         # v-structure that conflicts with these, so temporal order needs no separate check.
         if temporal_ordering:
-            for u, v in skeleton.edges():
+            for u, v in self.skeleton_.edges():
                 if temporal_ordering[u] < temporal_ordering[v]:
                     pdag.orient_undirected_edge(u, v, inplace=True)
                 elif temporal_ordering[v] < temporal_ordering[u]:
                     pdag.orient_undirected_edge(v, u, inplace=True)
 
-        for X, Y, Z in colliders:
+        for X, Y, Z in self._get_colliders():
             # If Z already reaches X or Y through directed edges, orienting X -> Z <- Y would
             # conflict with a committed orientation (including one fixed by the temporal
             # ordering) or close a directed cycle; keep the first orientation and leave these

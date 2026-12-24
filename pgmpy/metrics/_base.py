@@ -2,6 +2,8 @@ import pandas as pd
 from skbase.base import BaseObject
 from skbase.lookup import all_objects
 
+from pgmpy.base import DAG, PDAG
+
 
 class BaseSupervisedMetric(BaseObject):
     """
@@ -43,13 +45,22 @@ class BaseSupervisedMetric(BaseObject):
             )
 
         if not isinstance(est_causal_graph, supported_graph_types):
+            hint = (
+                ' Fit the estimator with return_type="dag" to get a DAG.'
+                if isinstance(est_causal_graph, PDAG) and DAG in supported_graph_types
+                else ""
+            )
             raise ValueError(
                 f"The est_causal_graph must be one of the following types: {supported_graph_types}, "
-                f"but got {type(est_causal_graph)} instead."
+                f"but got {type(est_causal_graph)} instead.{hint}"
             )
 
         if not set(true_causal_graph.nodes()) == set(est_causal_graph.nodes()):
-            raise ValueError("The `true_causal_graph` and `est_causal_graph` must be on the same nodes.")
+            differing = sorted(set(true_causal_graph.nodes()) ^ set(est_causal_graph.nodes()), key=str)
+            raise ValueError(
+                "The `true_causal_graph` and `est_causal_graph` must be on the same nodes. "
+                f"Differing nodes: {differing}."
+            )
 
         return self._evaluate(
             true_causal_graph=true_causal_graph,
@@ -98,9 +109,14 @@ class BaseUnsupervisedMetric(BaseObject):
         """
         supported_graph_types = tuple(self.get_tag("supported_graph_types"))
         if not isinstance(causal_graph, supported_graph_types):
+            hint = (
+                ' Fit the estimator with return_type="dag" to get a DAG.'
+                if isinstance(causal_graph, PDAG) and DAG in supported_graph_types
+                else ""
+            )
             raise ValueError(
                 f"The causal_graph must be one of the following types: {supported_graph_types}, "
-                f"but got {type(causal_graph)} instead."
+                f"but got {type(causal_graph)} instead.{hint}"
             )
 
         if not isinstance(X, pd.DataFrame):

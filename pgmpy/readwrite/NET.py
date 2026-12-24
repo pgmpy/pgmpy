@@ -46,8 +46,6 @@ class NETWriter(BaseWriter):
     >>> from pgmpy.example_models import load_model
     >>> asia = load_model("bnlearn/asia")
     >>> writer = NETWriter(asia)
-    >>> writer # doctest: +ELLIPSIS
-    <pgmpy.readwrite.NET.NETWriter object at 0x...>
     >>> writer.write("asia.net")
 
     References
@@ -55,9 +53,11 @@ class NETWriter(BaseWriter):
     - :footcite:t:`hugin_format`
     """
 
-    format_name = "net"
-    file_extensions = ["net"]
-    supported_models = (DiscreteBayesianNetwork,)
+    _tags = {
+        "name": "net",
+        "supported_graph_types": [DiscreteBayesianNetwork],
+        "capability:parameters": True,
+    }
 
     def __init__(self, model):
         super().__init__(model)
@@ -335,13 +335,10 @@ class NETReader(BaseReader):
     >>> writer = NETWriter(asia)
     >>> writer.write("asia.net")
     >>> reader = NETReader("asia.net")
-    >>> reader # doctest: +ELLIPSIS
-    <pgmpy.readwrite.NET.NETReader object at 0x...>
     >>> model = reader.read()
     """
 
-    format_name = "net"
-    file_extensions = ["net"]
+    _tags = {"name": "net"}
 
     def __init__(self, path=None, string=None, include_properties=False, defaultName="bn_model", state_name_type=str):
         super().__init__(path=path, string=string)
@@ -352,6 +349,7 @@ class NETReader(BaseReader):
             self.network = string
 
         self.include_properties = include_properties
+        self.defaultName = defaultName
         self.state_name_type = state_name_type
 
         if "/*" in self.network or "//" in self.network:

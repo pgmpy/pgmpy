@@ -6,6 +6,7 @@ import numpy as np
 from pgmpy.factors.discrete import TabularCPD
 from pgmpy.models import DiscreteBayesianNetwork
 from pgmpy.readwrite._base import BaseReader, BaseWriter
+from pgmpy.utils import compat_fns
 from pgmpy.utils._warnings import _warn_external
 
 
@@ -35,8 +36,7 @@ class XBNReader(BaseReader):
     - :footcite:t:`msr_xmlbn`
     """
 
-    format_name = "xbn"
-    file_extensions = ["xbn"]
+    _tags = {"name": "xbn"}
 
     def __init__(self, path=None, string=None):
         super().__init__(path=path, string=string)
@@ -272,9 +272,11 @@ class XBNWriter(BaseWriter):
     >>> writer = XBNWriter(asia)
     """
 
-    format_name = "xbn"
-    file_extensions = ["xbn"]
-    supported_models = (DiscreteBayesianNetwork,)
+    _tags = {
+        "name": "xbn",
+        "supported_graph_types": [DiscreteBayesianNetwork],
+        "capability:parameters": True,
+    }
 
     def __init__(self, model, encoding="utf-8", prettyprint=True):
         super().__init__(model)
@@ -476,7 +478,7 @@ class XBNWriter(BaseWriter):
         cpds = self.model.get_cpds()
         cpds.sort(key=lambda x: x.variable)
         for cpd in cpds:
-            cpd_values = cpd.get_values().transpose()
+            cpd_values = compat_fns.to_numpy(cpd.get_values()).transpose()
             var = cpd.variable
             dist = etree.SubElement(
                 distributions,

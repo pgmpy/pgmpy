@@ -210,11 +210,7 @@ class TestCoreGraph:
         with pytest.raises(ValueError, match="3 elements"):
             _CoreGraph(edge_list=[("A", "B", "key", "->")])
 
-        # granting a role to a node not in the graph
-        with pytest.raises(ValueError):
-            _CoreGraph(roles={"test_role": "A"})
-        with pytest.raises(ValueError):
-            _CoreGraph(edge_list=[("A", "B", "->")], roles={"test_role1": "A", "test_role2": "C", "test_role3": "B"})
+        assert sorted(_CoreGraph(exposures={"X"}, roles={"outcomes": "Y"}).nodes) == ["X", "Y"]
 
     @pytest.mark.parametrize("graph_cls", [_CoreGraph, DAG, PDAG])
     def test_node_insertion_with_latents(self, graph_cls):
@@ -369,6 +365,16 @@ class TestCoreGraph:
 
         with pytest.raises(ValueError, match="already exists"):
             graph.add_edge("A", "B", "->")
+
+        # fails: graph classes without parallel edges reject a second edge between a pair
+        for graph_class in [MAG, PDAG]:
+            graph = graph_class(edge_list=[("A", "B", "->")])
+            with pytest.raises(ValueError, match="already has an edge between A and B"):
+                graph.add_edge("A", "B", "--")
+        assert sorted(ADMG(edge_list=[("A", "B", "->"), ("A", "B", "<>")]).get_edges(data=True)) == [
+            ("A", "B", "->"),
+            ("A", "B", "<>"),
+        ]
 
         # fails: directed edge closing a cycle is rejected (`->` and `<-`)
         graph = _CoreGraph(edge_list=[("A", "B", "->"), ("B", "C", "->")])

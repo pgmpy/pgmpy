@@ -7,6 +7,7 @@ from sklearn.utils.estimator_checks import parametrize_with_checks
 
 from pgmpy.base import DAG
 from pgmpy.prediction.NaiveIVRegressor import NaiveIVRegressor
+from pgmpy.readwrite import DagittyReader
 
 
 @pytest.fixture
@@ -140,9 +141,9 @@ def test_sample_weight_support_and_shapes(dag):
 def test_naiveiv_recovers_theta_with_LR():
     """Use pgmpy DAG + simulator to generate linear-Gaussian data and check theta recovery."""
 
-    lgbn = DAG.from_dagitty("dag { Z1 -> X [beta=1.0] Z2 -> X [beta=1.0] X -> Y [beta=0.3]}")
+    lgbn = DagittyReader(string="dag { Z1 -> X [beta=1.0] Z2 -> X [beta=1.0] X -> Y [beta=0.3]}").read()
 
-    data = lgbn.simulate(1000, seed=42)  # returns a pandas DataFrame
+    data = lgbn.simulate(1000, rng=42)  # returns a pandas DataFrame
 
     df = data.loc[:, ["X", "Z1", "Z2"]]
     y = data["Y"]
@@ -231,10 +232,10 @@ def test_error_handling_missing_roles_():
 
 def test_multiple_instrument_variables_and_noise_columns():
     """Test with multiple instrument variables and extra noise columns in X."""
-    lgbn = DAG.from_dagitty(
-        "dag { U1 -> X [beta=0.3] U2 -> X [beta=0.2] U3 -> X [beta=0.3] U4 -> X [beta=0.4] X -> Y [beta=0.6] }"
-    )
-    data = lgbn.simulate(n_samples=300, seed=42)
+    lgbn = DagittyReader(
+        string="dag { U1 -> X [beta=0.3] U2 -> X [beta=0.2] U3 -> X [beta=0.3] U4 -> X [beta=0.4] X -> Y [beta=0.6] }"
+    ).read()
+    data = lgbn.simulate(n_samples=300, rng=42)
     # add unrelated noise columns
     rng = np.random.RandomState(42)
     data["noise1"] = rng.normal(size=len(data))
@@ -268,8 +269,8 @@ def test_multiple_instrument_variables_and_noise_columns():
 def test_naiveiv_recovers_theta_high_dim():
     """Use pgmpy DAG + simulator to generate linear-Gaussian data and check theta recovery in high-dim setting."""
 
-    dag = DAG.from_dagitty(
-        """dag { D -> Y [beta=0.6]
+    dag = DagittyReader(
+        string="""dag { D -> Y [beta=0.6]
                Z1 -> D [beta=0.4]
                Z2 -> D [beta=-0.3]
                Z3 -> D [beta=0.2]
@@ -280,9 +281,9 @@ def test_naiveiv_recovers_theta_high_dim():
                Z8 -> D [beta=0.3]
                Z9 -> D [beta=0.2]
                Z10 -> D [beta=-0.3]}"""
-    )
+    ).read()
 
-    data = dag.simulate(10000, seed=42)
+    data = dag.simulate(10000, rng=42)
 
     df = data.loc[:, list(set(dag.nodes()).difference({"Y"}))]
     df = df - df.mean(axis=0)
