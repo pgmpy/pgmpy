@@ -240,6 +240,10 @@ def test_estimate_rand(rand_data):
     est3.fit(rand_data)
     assert [("B", "C")] == list(est3.causal_graph_.edges())
 
+    for return_type in ["pdag", "cpdag"]:
+        est3.set_params(return_type=return_type).fit(rand_data)
+        assert est3.causal_graph_.get_edges() == [("B", "C", "->")]
+
 
 def test_estimate_rand_with_structure_score_instance(rand_data):
     est = HillClimbSearch(
