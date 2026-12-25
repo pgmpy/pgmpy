@@ -137,3 +137,19 @@ def test_roys_matches_muller_peterson_eq_28_for_p_not_equal_q():
 
     assert test.statistic_ == pytest.approx(expected_statistic, abs=1e-2)
     assert test.p_value_ == pytest.approx(expected_pvalue, abs=1e-2)
+
+
+def test_royslargestroot_pvalue_matches_reference():
+    rng = np.random.default_rng(0)
+    x = rng.normal(size=60)
+    data = pd.DataFrame({"X": x, "Y": x + rng.normal(scale=0.5, size=60)})
+
+    test = RoysLargestRoot(data=data)
+    test("X", "Y", [])
+
+    df1, df2 = 1, len(data) - 2
+    rlr = min(test.statistic_, 1 - 1e-10)
+    f_stat = (rlr / df1) / ((1 - rlr) / df2)
+    expected = stats.f.sf(f_stat, df1, df2)
+
+    assert test.p_value_ == pytest.approx(expected, rel=1e-12, abs=0)

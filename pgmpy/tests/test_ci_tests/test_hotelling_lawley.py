@@ -1,5 +1,7 @@
 import numpy as np
+import pandas as pd
 import pytest
+from scipy import stats
 
 from pgmpy.ci_tests import HotellingLawley
 from pgmpy.tests.test_ci_tests import _multivariate_fixtures
@@ -89,3 +91,19 @@ def test_hotelling_approx(pillai_data):
         test("X", "Y", ["Z1", "Z2", "Z3"])
         assert test.statistic_ >= 0.05
         assert test.p_value_ <= 0.05
+
+
+def test_hotellinglawley_pvalue_matches_reference():
+    rng = np.random.default_rng(0)
+    x = rng.normal(size=60)
+    data = pd.DataFrame({"X": x, "Y": x + rng.normal(scale=0.5, size=60)})
+
+    test = HotellingLawley(data=data)
+    test("X", "Y", [])
+
+    df1, df2 = 1, len(data) - 2
+    a_hlt = test.statistic_ / (1 + test.statistic_)
+    f_stat = (a_hlt / df1) / ((1 - a_hlt) / df2)
+    expected = stats.f.sf(f_stat, df1, df2)
+
+    assert test.p_value_ == pytest.approx(expected, rel=1e-12, abs=0)

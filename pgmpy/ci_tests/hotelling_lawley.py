@@ -130,6 +130,6 @@ class HotellingLawley(_ResidualMixin, BaseCITest):
 
         A_HLT = (HLT / s) / (1.0 + HLT / s)  # in [0, 1]
         F_stat = (A_HLT / df1) / ((1.0 - A_HLT) / df2)
-        p_value = 1.0 - stats.f.cdf(F_stat, df1, df2)
+        p_value = stats.f.sf(F_stat, df1, df2)
 
         return _CITestResult(statistic=HLT, p_value=p_value, effect_size=HLT / (HLT + s))
