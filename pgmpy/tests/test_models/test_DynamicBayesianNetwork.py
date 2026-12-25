@@ -2108,3 +2108,47 @@ def test_simulate_draws_fresh_randomness_per_slice():
     df = model.simulate(n_samples=200, n_time_slices=5, rng=0, show_progress=False)
     assert not df[("A", 2)].equals(df[("A", 3)])
     assert not df[("A", 3)].equals(df[("A", 4)])
+
+
+def test_simulate_evidence_conditions_every_slice():
+    emission = [[0.9, 0.2], [0.1, 0.8]]
+    model = DBN([(("Z", 0), ("Y", 0)), (("Z", 0), ("Z", 1))])
+    model.add_cpds(
+        TabularCPD(("Z", 0), 2, [[0.5], [0.5]]),
+        TabularCPD(("Y", 0), 2, emission, evidence=[("Z", 0)], evidence_card=[2]),
+        TabularCPD(("Z", 1), 2, [[0.9, 0.1], [0.1, 0.9]], evidence=[("Z", 0)], evidence_card=[2]),
+        TabularCPD(("Y", 1), 2, emission, evidence=[("Z", 1)], evidence_card=[2]),
+    )
+    df = model.simulate(
+        n_samples=20000,
+        n_time_slices=6,
+        evidence={("Y", 3): 1, ("Y", 4): 1},
+        virtual_evidence=[TabularCPD(("Z", 1), 2, [[0.2], [0.8]])],
+        rng=0,
+        show_progress=False,
+    )
+
+    unrolled = DiscreteBayesianNetwork([(f"Z{t}", f"Y{t}") for t in range(6)])
+    unrolled.add_edges_from([(f"Z{t}", f"Z{t + 1}") for t in range(5)])
+    unrolled.add_cpds(TabularCPD("Z0", 2, [[0.5], [0.5]]))
+    unrolled.add_cpds(*[TabularCPD(f"Z{t}", 2, [[0.9, 0.1], [0.1, 0.9]], [f"Z{t - 1}"], [2]) for t in range(1, 6)])
+    unrolled.add_cpds(*[TabularCPD(f"Y{t}", 2, emission, [f"Z{t}"], [2]) for t in range(6)])
+    exact = VariableElimination(unrolled).query(
+        [f"Z{t}" for t in range(6)],
+        evidence={"Y3": 1, "Y4": 1},
+        virtual_evidence=[TabularCPD("Z1", 2, [[0.2], [0.8]])],
+        joint=False,
+        show_progress=False,
+    )
+    for t in range(6):
+        np_test.assert_allclose((df[("Z", t)] == 1).mean(), exact[f"Z{t}"].values[1], atol=0.02)
+    assert (df[[("Y", 3), ("Y", 4)]] == 1).all().all()
+
+    # A never changes, so evidence on the last slice fixes the whole trajectory.
+    model = DBN([(("A", 0), ("A", 1))])
+    model.add_cpds(
+        TabularCPD(("A", 0), 2, [[0.5], [0.5]]),
+        TabularCPD(("A", 1), 2, [[1, 0], [0, 1]], evidence=[("A", 0)], evidence_card=[2]),
+    )
+    df = model.simulate(n_samples=100, n_time_slices=4, evidence={("A", 3): 0}, rng=0, show_progress=False)
+    assert (df == 0).all().all()

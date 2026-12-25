@@ -499,3 +499,32 @@ def test_simulate_with_shared_generator():
     assert not first.equals(second)
     gen = np.random.default_rng(0)
     pd.testing.assert_frame_equal(model.simulate(100, rng=gen), first)
+
+
+def test_rejection_sample_rare_and_impossible_evidence():
+    # A disease with 20 symptoms; the probability of the observed symptoms is about 1e-9.
+    model = DiscreteBayesianNetwork([("d", f"s{i}") for i in range(20)])
+    states = {"d": ["no", "yes"], **{f"s{i}": [0, 1] for i in range(20)}}
+    model.add_cpds(TabularCPD("d", 2, [[0.99], [0.01]], state_names=states))
+    model.add_cpds(
+        *[TabularCPD(f"s{i}", 2, [[0.9, 0.3], [0.1, 0.7]], ["d"], [2], state_names=states) for i in range(20)]
+    )
+    evidence = [State(f"s{i}", int(i < 9)) for i in range(20)]
+    samples = BayesianModelSampling(model).rejection_sample(evidence, size=20000, rng=0, show_progress=False)
+
+    joint = np.array([0.99, 0.01]) * np.array([0.1, 0.7]) ** 9 * np.array([0.9, 0.3]) ** 11
+    assert len(samples) == 20000
+    assert all((samples[var] == state).all() for var, state in evidence)
+    np.testing.assert_allclose((samples["d"] == "yes").mean(), joint[1] / joint.sum(), atol=0.02)
+
+    model.add_cpds(TabularCPD("s0", 2, [[1, 1], [0, 0]], ["d"], [2], state_names=states))
+    with pytest.raises(ValueError, match="zero probability"):
+        BayesianModelSampling(model).rejection_sample([State("s0", 1)], size=10, rng=0, show_progress=False)
+
+
+def test_rejection_sample_tiny_probabilities_are_not_zero():
+    model = DiscreteBayesianNetwork([("d", "a"), ("d", "b")])
+    cpd_a, cpd_b = [TabularCPD(v, 2, [[1, 1], [1e-200, 1e-200]], ["d"], [2]) for v in "ab"]
+    model.add_cpds(cpd_a, cpd_b, TabularCPD("d", 2, [[0.5], [0.5]]))
+    samples = BayesianModelSampling(model).rejection_sample([State("a", 1), State("b", 1)], size=10, rng=0)
+    assert (samples[["a", "b"]] == 1).all().all()
