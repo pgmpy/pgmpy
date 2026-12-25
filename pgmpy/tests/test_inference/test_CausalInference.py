@@ -1173,3 +1173,40 @@ class TestEstimator:
         infer = CausalInference(model=model)
         ate = infer.estimate_ate("X", "Y", data)
         assert round(ate - ((0.8 * 0.9) + (0.9 * 0.1)), 1) == 0
+
+    def _compound_example(self):
+        rng = np.random.default_rng(0)
+        z = rng.normal(size=500)
+        x = z + rng.normal(size=500)
+        y = 2 * x + z + rng.normal(size=500)
+        data = pd.DataFrame({"X": x, "Y": y, "Z": z})
+        model = DiscreteBayesianNetwork([("Z", "X"), ("X", "Y"), ("Z", "Y")])
+        return CausalInference(model=model), data
+
+    @requires_statsmodels
+    def test_estimate_ate_frozenset_strategy(self):
+        infer, data = self._compound_example()
+        expected = infer.estimate_ate("X", "Y", data=data)
+        ate = infer.estimate_ate("X", "Y", data=data, estimand_strategy=frozenset({"Z"}))
+        assert ate == pytest.approx(expected)
+
+    def test_estimate_ate_invalid_frozenset_strategy(self):
+        infer, data = self._compound_example()
+        with pytest.raises(ValueError, match="estimand_strategy"):
+            infer.estimate_ate("X", "Y", data=data, estimand_strategy=frozenset())
+
+    def test_estimate_ate_invalid_strategy(self):
+        infer, data = self._compound_example()
+        with pytest.raises(ValueError, match="estimand_strategy"):
+            infer.estimate_ate("X", "Y", data=data, estimand_strategy="bogus")
+
+    @pytest.mark.parametrize("bad", [{"D"}, {"Y"}, {"X"}])
+    def test_estimate_ate_frozenset_invalid_variables(self, bad):
+        rng = np.random.default_rng(0)
+        x = rng.normal(size=500)
+        y = 2 * x + rng.normal(size=500)
+        d = y + rng.normal(size=500)
+        data = pd.DataFrame({"X": x, "Y": y, "D": d})
+        infer = CausalInference(DiscreteBayesianNetwork([("X", "Y"), ("Y", "D")]))
+        with pytest.raises(ValueError, match="estimand_strategy"):
+            infer.estimate_ate("X", "Y", data=data, estimand_strategy=frozenset(bad))
