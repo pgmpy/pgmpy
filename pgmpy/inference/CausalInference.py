@@ -793,6 +793,13 @@ class CausalInference:
             causal_effect = []
             for x1, x2 in pairwise(path):
                 if isinstance(estimand_strategy, frozenset):
+                    forbidden = set(estimand_strategy) & ({x1, x2} | descendants(self.model, x1))
+                    if forbidden:
+                        raise ValueError(
+                            f"estimand_strategy contains {sorted(forbidden, key=str)}, which cannot be used to "
+                            f"adjust for {x1} -> {x2}: adjustment variables must not be {x1}, {x2}, "
+                            f"or descendants of {x1}."
+                        )
                     if not self._is_valid_backdoor_adjustment_set(x1, x2, Z=estimand_strategy):
                         raise ValueError(
                             f"estimand_strategy {set(estimand_strategy)} is not a valid backdoor "
