@@ -1,5 +1,6 @@
 import itertools
 from collections import namedtuple
+from math import prod
 
 import numpy as np
 import pandas as pd
@@ -7,8 +8,10 @@ from tqdm.auto import tqdm
 
 from pgmpy import config
 from pgmpy.factors import factor_product
+from pgmpy.inference.EliminationOrder import MinFill
 from pgmpy.models import DiscreteBayesianNetwork, DiscreteMarkovNetwork, MarkovChain
 from pgmpy.sampling import BayesianModelInference, _return_samples
+from pgmpy.utils import compat_fns
 from pgmpy.utils._random import _rename_to_rng
 from pgmpy.utils.mathext import sample_discrete, sample_discrete_maps
 
@@ -140,6 +143,61 @@ class BayesianModelSampling(BayesianModelInference):
             samples_df = samples_df.drop(self.model.latents, axis=1)
         return samples_df
 
+    def _exact_sample(self, evidence, size, rng):
+        """
+        Draws samples from P(variables | evidence) by variable elimination followed by backward sampling.
+        Returns None if the elimination tables would be too large.
+        """
+        # Step 1: Reduce the CPDs on the evidence and find the order in which to eliminate the other variables.
+        heuristic = MinFill(self.model)
+        heuristic.moralized_model.remove_nodes_from(evidence)
+        impossible = ValueError("The evidence has zero probability under the model.")
+        factors = [cpd.to_factor() for cpd in self.model.cpds]
+        for factor in factors:
+            factor.reduce([(var, evidence[var]) for var in factor.variables if var in evidence], inplace=True)
+        if any(factor.values.max() == 0 for factor in factors):
+            raise impossible
+        for factor in factors:
+            factor.values = factor.values / factor.values.max()
+
+        # Step 2: Eliminate the variables, keeping the factors that involve each of them.
+        buckets, total_size = [], 0
+        for var in heuristic.get_elimination_order(show_progress=False):
+            bucket = [factor for factor in factors if var in factor.variables]
+            table_size = prod(self.cardinality[v] for v in set().union(*(factor.variables for factor in bucket)))
+            total_size += table_size // self.cardinality[var]
+            # Bounds the size of one table and of all the tables kept for sampling.
+            if table_size > 10**7 or total_size > 5 * 10**7:
+                return None
+            phi = bucket[0]
+            for factor in bucket[1:]:
+                phi = factor_product(phi, factor)
+                # Rescale, so that a long product of small values doesn't underflow to zero.
+                phi.values = phi.values / (phi.values.max() or 1)
+            factors = [factor for factor in factors if var not in factor.variables]
+            buckets.append((var, bucket))
+            message = phi.marginalize([var], inplace=False)
+            total = message.values.sum()
+            if total == 0:
+                raise impossible
+            if message.variables:
+                message.values = message.values / total
+                factors.append(message)
+
+        # Step 3: Sample the variables in the reverse order, each conditioned on the ones already sampled.
+        codes = {var: np.full(size, self.model.get_cpds(var).get_state_no(var, evidence[var])) for var in evidence}
+        for var, bucket in reversed(buckets):
+            weights = np.ones((size, self.cardinality[var]))
+            for phi in bucket:
+                table = np.moveaxis(compat_fns.to_numpy(phi.values), phi.variables.index(var), -1)
+                weights = weights * table[tuple(codes[v] for v in phi.variables if v != var)]
+                weights = weights / weights.max(axis=1, keepdims=True)
+            cumulative = weights.cumsum(axis=1)
+            codes[var] = (cumulative <= rng.random((size, 1)) * cumulative[:, -1:]).sum(axis=1)
+
+        samples = pd.DataFrame({var: codes[var] for var in self.model.nodes()})
+        return _return_samples(samples, self.state_names_map)
+
     @_rename_to_rng("seed")
     def rejection_sample(
         self,
@@ -153,6 +211,10 @@ class BayesianModelSampling(BayesianModelInference):
         """
         Generates sample(s) from joint distribution of the Bayesian Network,
         given the evidence.
+
+        If less than 10% of the forward samples match the evidence, the samples are instead drawn from the exact
+        posterior using variable elimination, unless `partial_samples` is specified or the elimination tables would
+        be too large.
 
         Parameters
         ----------
@@ -221,6 +283,7 @@ class BayesianModelSampling(BayesianModelInference):
         sampled = pd.DataFrame()
         prob = 1
         i = 0
+        try_exact = partial_samples is None
 
         # Do the sampling by generating samples from forward sampling and rejecting the
         # samples which do not match our evidence. Keep doing until we have enough
@@ -255,6 +318,15 @@ class BayesianModelSampling(BayesianModelInference):
                 # Update at maximum to `size`
                 comp = _sampled.shape[0] if i < size else size - (i - _sampled.shape[0])
                 pbar.update(comp)
+
+            # Too few matches (possibly none ever): sample the posterior directly.
+            if try_exact and i < size and _size >= 100 and len(_sampled) < _size / 10:
+                try_exact = False
+                if any(dict(evidence)[var] != state for var, state in evidence):
+                    raise ValueError("The evidence has zero probability under the model.")
+                exact = self._exact_sample(dict(evidence), size, rng)
+                if exact is not None:
+                    sampled, i = exact, size
 
         if show_progress and config.SHOW_PROGRESS:
             pbar.close()
