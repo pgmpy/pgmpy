@@ -779,6 +779,11 @@ class CausalInference:
         0.001138244615115
 
         """
+        if not isinstance(estimand_strategy, frozenset) and estimand_strategy not in ("smallest", "all"):
+            raise ValueError(
+                f"{estimand_strategy!r} is not a valid estimand_strategy. "
+                "Use 'smallest', 'all', or a frozenset of variables."
+            )
         valid_estimators = ["linear"]
         if estimator_type not in valid_estimators:
             raise ValueError(f"{estimator_type} is not a valid estimator_type. Please select from {valid_estimators}")
@@ -788,9 +793,13 @@ class CausalInference:
             causal_effect = []
             for x1, x2 in pairwise(path):
                 if isinstance(estimand_strategy, frozenset):
-                    adjustment_set = frozenset({estimand_strategy})
-                    assert self._is_valid_backdoor_adjustment_set(x1, x2, Z=adjustment_set)
-                elif estimand_strategy in ["smallest", "all"]:
+                    if not self._is_valid_backdoor_adjustment_set(x1, x2, Z=estimand_strategy):
+                        raise ValueError(
+                            f"estimand_strategy {set(estimand_strategy)} is not a valid backdoor "
+                            f"adjustment set for {x1} -> {x2}."
+                        )
+                    adjustment_sets = frozenset({estimand_strategy})
+                else:
                     adjustment_sets = self._get_all_backdoor_adjustment_sets(x1, x2)
                     if estimand_strategy == "smallest":
                         adjustment_sets = frozenset({self._simple_decision(adjustment_sets)})
