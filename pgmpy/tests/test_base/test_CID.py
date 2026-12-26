@@ -30,8 +30,7 @@ class FixedParameter(BaseParameter):
     def _predict_proba(self, X):
         raise NotImplementedError
 
-    def _sample(self, X, n_samples, random_state):
-        rng = np.random.default_rng(random_state)
+    def _sample(self, X, n_samples, *, rng):
         if X is None:
             index = pd.RangeIndex(n_samples)
             parent_values = [()] * n_samples
@@ -117,8 +116,17 @@ def test_role_validation_and_utility_leaf_invariant():
     with pytest.raises(ValueError, match="Utility nodes cannot be latent"):
         cid.check_model()
 
-    with pytest.raises(ValueError, match="Variable 'X' not found in the graph"):
-        CausalInfluenceDiagram(chance_nodes=["X"])
+    with pytest.raises(ValueError, match="Decision node 'X' is not in the graph"):
+        cid = CausalInfluenceDiagram(chance_nodes=["A"])
+        cid.set_policy("X", parameter("X", [0, 1], {(): [0.5, 0.5]}))
+
+    with pytest.raises(ValueError, match="Chance node 'X' is not in the graph"):
+        cid = CausalInfluenceDiagram(chance_nodes=["A"])
+        cid.set_probabilities("X", parameter("X", [0, 1], {(): [0.5, 0.5]}))
+
+    with pytest.raises(ValueError, match="Utility node 'X' is not in the graph"):
+        cid = CausalInfluenceDiagram(chance_nodes=["A"])
+        cid.set_utility("X", lambda values: np.zeros(len(values)))
 
 
 def test_acyclicity():
@@ -127,13 +135,21 @@ def test_acyclicity():
 
 
 def test_copy_retains_assignments_and_parent_changes_are_revalidated():
-    cid = CausalInfluenceDiagram([("X", "Y")], decision_nodes=["Y"], latents=["X"])
+    cid = CausalInfluenceDiagram(
+        [("X", "Y"), ("Y", "Utility")],
+        decision_nodes=["Y"],
+        utility_nodes=["Utility"],
+        latents=["X"],
+    )
     cid.set_probabilities("X", parameter("X", [0, 1], {(): [0.5, 0.5]}))
     cid.set_policy("Y", parameter("Y", [0, 1], {(0,): [0.5, 0.5], (1,): [0.5, 0.5]}, ["X"]))
+    cid.set_utility("Utility", lambda values: 10.0 * values["Y"])
 
     copied = cid.copy()
     assert copied.get_role_dict() == cid.get_role_dict()
-    pd.testing.assert_frame_equal(cid.simulate(n_samples=5, rng=1), copied.simulate(n_samples=5, rng=1))
+    samples = cid.simulate(n_samples=5, rng=1)
+    pd.testing.assert_frame_equal(samples, copied.simulate(n_samples=5, rng=1))
+    assert set(samples["Utility"]) <= {0.0, 10.0}
 
     cid.add_node("Z")
     cid.add_edge("Z", "Y")

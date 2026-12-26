@@ -427,7 +427,7 @@ class CausalInfluenceDiagram(DAG):
         None
         """
         if not self.has_node(node):
-            raise ValueError(f"Chance node {node!r} is not in the diagram.")
+            raise ValueError(f"Chance node {node!r} is not in the graph.")
         node_roles = self.get_roles_for_node(node)
         if node_roles != ["chance"]:
             raise ValueError(
@@ -463,7 +463,7 @@ class CausalInfluenceDiagram(DAG):
         None
         """
         if not self.has_node(node):
-            raise ValueError(f"Decision node {node!r} is not in the diagram.")
+            raise ValueError(f"Decision node {node!r} is not in the graph.")
         node_roles = self.get_roles_for_node(node)
         if node_roles != ["decision"]:
             raise ValueError(f"Cannot assign a policy to {node!r}: node roles are {node_roles}, expected 'decision'.")
@@ -496,7 +496,7 @@ class CausalInfluenceDiagram(DAG):
         """
 
         if not self.has_node(node):
-            raise ValueError(f"Utility node {node!r} is not in the diagram.")
+            raise ValueError(f"Utility node {node!r} is not in the graph.")
         node_roles = self.get_roles_for_node(node)
         if node_roles != ["utility"]:
             raise ValueError(
@@ -554,9 +554,9 @@ class CausalInfluenceDiagram(DAG):
             parent_samples = None
             if parameterization.evidence_:
                 parent_samples = samples.reindex(columns=parameterization.evidence_)
-                draws = parameterization.sample(parent_samples, random_state=random_state)
+                draws = parameterization.sample(parent_samples, rng=random_state)
             else:
-                draws = parameterization.sample(n_samples=n_samples, random_state=random_state)
+                draws = parameterization.sample(n_samples=n_samples, rng=random_state)
             samples[node] = draws.iloc[:, 0].to_numpy()
 
         for node in self.utility_nodes:
