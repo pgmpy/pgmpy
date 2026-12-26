@@ -1701,9 +1701,7 @@ class DAG(_FileIOMixin, _GraphRolesMixin, nx.DiGraph):
 
     def copy(self):
         """Returns a copy of the DAG object."""
-        # Edges are added after construction to skip the constructor's cycle check, which a copy of a DAG always passes.
-        dag = DAG()
-        dag.add_edges_from(self.edges())
+        dag = type(self)(ebunch=self.edges())
         dag.add_nodes_from(self.nodes())
 
         for role, vars in self.get_role_dict().items():
