@@ -24,7 +24,7 @@ class Dataset:
     data: pd.DataFrame
     interventions: pd.DataFrame | None = None
     expert_knowledge: ExpertKnowledge | None = None
-    ground_truth: DAG | PDAG | ADMG | MAG | None = None
+    ground_truth: DAG | PDAG | ADMG | MAG | pd.DataFrame | None = None
     tags: dict[str, Any] = None
 
     def __str__(self) -> str:
@@ -250,8 +250,8 @@ class BaseDataset(BaseObject):
         return expert_knowledge
 
     @classmethod
-    def load_ground_truth(cls, **kwargs) -> DAG | None:
-        """Fetches/reads from cache the ground truth graph associated with the dataset.
+    def load_ground_truth(cls, **kwargs) -> DAG | pd.DataFrame | None:
+        """Fetches/reads from cache the ground truth graph or adjacency matrix associated with the dataset.
 
         Parameters
         ----------
@@ -375,8 +375,9 @@ def load_dataset(
         Name of the dataset to load.
     n_samples : int, optional
         For static datasets, return a random subsample of this size (capped
-        at the dataset size).  For simulated datasets, the number of samples
-        to generate.
+        at the dataset size). For time-series datasets such as CausalTime, the
+        number of independent series to return. For simulated datasets, the
+        number of samples to generate.
     rng : int, np.random.Generator or None, optional
         Source of randomness, passed to ``numpy.random.default_rng``. If None, fresh entropy is drawn from the operating
         system, so results are not reproducible.
