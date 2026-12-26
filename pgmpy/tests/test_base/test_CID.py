@@ -1,5 +1,3 @@
-import warnings
-
 import numpy as np
 import pandas as pd
 import pytest
@@ -49,7 +47,7 @@ def parameter(variable, states, probabilities, evidence=None):
     return FixedParameter(variable, [] if evidence is None else evidence, states, probabilities)
 
 
-def test_roles_default_to_chance_and_can_be_declared():
+def test_init_roles():
     cid = CausalInfluenceDiagram(
         ebunch=[("Treatment", "Health"), ("Treatment", "Utility"), ("Health", "Utility"), ("Latent", "Health")],
         decision_nodes=["Treatment"],
@@ -63,40 +61,66 @@ def test_roles_default_to_chance_and_can_be_declared():
     assert cid.latents == {"Latent"}
     assert cid.get_role("decision") == ["Treatment"]
 
-    warnings.simplefilter("always")
+
+def test_init_validation():
+    with pytest.raises(ValueError, match="more than one role"):
+        CausalInfluenceDiagram(decision_nodes=["A"], utility_nodes=["A"])
+
+    with pytest.raises(ValueError, match="Cycles are not allowed"):
+        CausalInfluenceDiagram([("A", "B"), ("B", "B")])
+
+
+def test_add_node():
+    cid = CausalInfluenceDiagram()
 
     cid.add_node("Age")
     cid.add_node("Risk", role="chance")
-    assert cid.chance_nodes == ["Health", "Latent", "Age", "Risk"]
+    assert cid.chance_nodes == ["Age", "Risk"]
 
     with pytest.warns(UserWarning, match="Overwriting role of node 'Risk'"):
         cid.add_node("Risk", role="chance")
 
     with pytest.warns(UserWarning, match="Overwriting role of node 'Age'"):
         cid.add_node("Age", role="decision")
-    assert cid.chance_nodes == ["Health", "Latent", "Risk"]
-    assert cid.decision_nodes == ["Treatment", "Age"]
+    assert cid.chance_nodes == ["Risk"]
+    assert cid.decision_nodes == ["Age"]
 
-    cid.with_role(role="utility", variables="Risk", inplace=True)
-    assert cid.chance_nodes == ["Health", "Latent"]
-    assert cid.utility_nodes == ["Utility", "Risk"]
-
-    cid_b = CausalInfluenceDiagram()
-    cid_b.add_edge("A", "B")
-
-    assert cid_b.chance_nodes == ["A", "B"]
-    assert cid_b.decision_nodes == []
-    assert cid_b.utility_nodes == []
+    with pytest.raises(ValueError, match="role must be one of"):
+        cid.add_node("Invalid", role="observation")
 
 
-def test_bulk_node_updates_preserve_roles_and_clear_removed_assignments():
+def test_with_role():
+    cid = CausalInfluenceDiagram([("X", "Y")])
+    cid.with_role(role="utility", variables="X", inplace=True)
+
+    assert cid.chance_nodes == ["Y"]
+    assert cid.utility_nodes == ["X"]
+
+
+def test_add_nodes_from():
     cid = CausalInfluenceDiagram()
     cid.add_nodes_from(["X", ("Decision", {"role": "decision"})])
 
     assert cid.chance_nodes == ["X"]
     assert cid.decision_nodes == ["Decision"]
 
+
+def test_add_edge():
+    cid = CausalInfluenceDiagram()
+    cid.add_edge("A", "B")
+
+    assert list(cid.edges()) == [("A", "B")]
+    assert cid.chance_nodes == ["A", "B"]
+    assert cid.decision_nodes == []
+    assert cid.utility_nodes == []
+
+
+def test_remove_nodes_from():
+    cid = CausalInfluenceDiagram()
+    cid.add_node("X")
+    cid.add_node("Decision", role="decision")
     cid.set_probabilities("X", parameter("X", [0, 1], {(): [0.5, 0.5]}))
+
     cid.remove_nodes_from(["Decision", "X"])
     cid.add_node("X")
 
@@ -104,13 +128,70 @@ def test_bulk_node_updates_preserve_roles_and_clear_removed_assignments():
         cid.check_model()
 
 
-def test_role_validation_and_utility_leaf_invariant():
-    with pytest.raises(ValueError, match="more than one role"):
-        CausalInfluenceDiagram(decision_nodes=["A"], utility_nodes=["A"])
+def test_set_probabilities():
+    cid = CausalInfluenceDiagram([("X", "Y"), ("Y", "Utility")], utility_nodes=["Utility"])
+    root = parameter("X", ["no", "yes"], {(): [0.5, 0.5]})
+    child = parameter("Y", ["no", "yes"], {("no",): [0.5, 0.5], ("yes",): [0.5, 0.5]}, ["X"])
+    wrong_parents = parameter("Y", ["no", "yes"], {(): [0.5, 0.5]})
 
-    with pytest.raises(ValueError, match="role must be one of"):
-        CausalInfluenceDiagram().add_node("A", role="observation")
+    with pytest.raises(ValueError, match="Chance node 'X' is not in the graph"):
+        CausalInfluenceDiagram().set_probabilities("X", root)
+    with pytest.raises(ValueError, match=r"expected 'chance'\."):
+        cid.set_probabilities("Utility", root)
+    with pytest.raises(TypeError, match="Expected pgmpy BaseParameter"):
+        cid.set_probabilities("X", object())
+    with pytest.raises(ValueError, match="targets node 'Y'"):
+        cid.set_probabilities("X", child)
+    with pytest.raises(ValueError, match="evidence .* does not match the parents of node 'Y'"):
+        cid.set_probabilities("Y", wrong_parents)
 
+    cid.set_probabilities("X", root)
+    cid.set_probabilities("Y", child)
+
+
+def test_set_policy():
+    cid = CausalInfluenceDiagram([("X", "Decision")], decision_nodes=["Decision"])
+    root = parameter("X", [0, 1], {(): [0.5, 0.5]})
+    policy = parameter("Decision", [0, 1], {(0,): [0.5, 0.5], (1,): [0.5, 0.5]}, ["X"])
+
+    with pytest.raises(ValueError, match="Decision node 'X' is not in the graph"):
+        CausalInfluenceDiagram().set_policy("X", root)
+    with pytest.raises(ValueError, match=r"expected 'decision'\."):
+        cid.set_policy("X", root)
+    with pytest.raises(TypeError, match="Expected pgmpy BaseParameter"):
+        cid.set_policy("Decision", object())
+
+    cid.set_policy("Decision", policy)
+
+
+def test_set_utility():
+    cid = CausalInfluenceDiagram([("X", "Utility")], utility_nodes=["Utility"])
+    utility = lambda values: np.zeros(len(values))
+
+    with pytest.raises(ValueError, match="Utility node 'X' is not in the graph"):
+        CausalInfluenceDiagram().set_utility("X", utility)
+    with pytest.raises(ValueError, match=r"expected 'utility'\."):
+        cid.set_utility("X", utility)
+
+    cid.set_utility("Utility", utility)
+
+
+def test_check_model():
+    cid = CausalInfluenceDiagram([("X", "Utility")], utility_nodes=["Utility"])
+    cid.set_probabilities("X", parameter("X", [0, 1], {(): [0.5, 0.5]}))
+
+    with pytest.raises(ValueError, match="No utility function assigned"):
+        cid.check_model()
+
+    cid.set_utility("Utility", lambda values: np.zeros(len(values)))
+    assert cid.check_model() is True
+
+    cid.without_role(role="chance", variables="X", inplace=True)
+    with pytest.raises(ValueError, match="Node 'X' must have exactly one of the roles"):
+        cid.check_model()
+
+
+def test_check_model_utility_rules():
     cid = CausalInfluenceDiagram([("Utility", "Outcome")], utility_nodes=["Utility"])
     with pytest.raises(ValueError, match="Utility nodes must be leaves"):
         cid.check_model()
@@ -119,25 +200,33 @@ def test_role_validation_and_utility_leaf_invariant():
     with pytest.raises(ValueError, match="Utility nodes cannot be latent"):
         cid.check_model()
 
-    with pytest.raises(ValueError, match="Decision node 'X' is not in the graph"):
-        cid = CausalInfluenceDiagram(chance_nodes=["A"])
-        cid.set_policy("X", parameter("X", [0, 1], {(): [0.5, 0.5]}))
 
-    with pytest.raises(ValueError, match="Chance node 'X' is not in the graph"):
-        cid = CausalInfluenceDiagram(chance_nodes=["A"])
-        cid.set_probabilities("X", parameter("X", [0, 1], {(): [0.5, 0.5]}))
+def test_check_model_parameters():
+    cid = CausalInfluenceDiagram()
+    cid.add_node("X")
 
-    with pytest.raises(ValueError, match="Utility node 'X' is not in the graph"):
-        cid = CausalInfluenceDiagram(chance_nodes=["A"])
-        cid.set_utility("X", lambda values: np.zeros(len(values)))
+    with pytest.raises(ValueError, match="No probability parameterization assigned"):
+        cid.check_model()
 
-
-def test_acyclicity():
-    with pytest.raises(ValueError, match="Cycles are not allowed"):
-        CausalInfluenceDiagram([("A", "B"), ("B", "B")])
+    cid.set_probabilities("X", BaseParameter())
+    with pytest.raises(ValueError, match="The probability parameterization assigned to node 'X' is not fitted"):
+        cid.check_model()
 
 
-def test_copy_retains_assignments_and_parent_changes_are_revalidated():
+def test_check_model_parent_changes():
+    cid = CausalInfluenceDiagram([("X", "Y")], decision_nodes=["Y"], latents=["X"])
+    cid.set_probabilities("X", parameter("X", [0, 1], {(): [0.5, 0.5]}))
+    cid.set_policy("Y", parameter("Y", [0, 1], {(0,): [0.5, 0.5], (1,): [0.5, 0.5]}, ["X"]))
+
+    cid.add_node("Z")
+    cid.add_edge("Z", "Y")
+    cid.set_probabilities("Z", parameter("Z", [0, 1], {(): [0.5, 0.5]}))
+
+    with pytest.raises(ValueError, match="evidence .* does not match the parents of node 'Y'"):
+        cid.check_model()
+
+
+def test_copy():
     cid = CausalInfluenceDiagram(
         [("X", "Y"), ("Y", "Utility")],
         decision_nodes=["Y"],
@@ -154,71 +243,33 @@ def test_copy_retains_assignments_and_parent_changes_are_revalidated():
     pd.testing.assert_frame_equal(samples, copied.simulate(n_samples=5, rng=1))
     assert set(samples["Utility"]) <= {0.0, 10.0}
 
-    cid.add_node("Z")
-    cid.add_edge("Z", "Y")
-    cid.set_probabilities("Z", parameter("Z", [0, 1], {(): [0.5, 0.5]}))
-    for validate in (cid.check_model, lambda: cid.simulate(n_samples=5, rng=1)):
-        with pytest.raises(ValueError, match="evidence .* does not match the parents of node 'Y'"):
-            validate()
 
-
-def test_parameter_assignments_validate_role_target_and_parents():
-    cid = CausalInfluenceDiagram([("X", "Y"), ("Y", "Utility")], utility_nodes=["Utility"])
-    root = parameter("X", ["no", "yes"], {(): [0.5, 0.5]})
-    child = parameter("Y", ["no", "yes"], {("no",): [0.5, 0.5], ("yes",): [0.5, 0.5]}, ["X"])
-    wrong_parents = parameter("Y", ["no", "yes"], {(): [0.5, 0.5]})
-
-    with pytest.raises(ValueError, match=r"expected 'chance'\."):
-        cid.set_probabilities("Utility", root)
-    with pytest.raises(ValueError, match=r"expected 'decision'\."):
-        cid.set_policy("X", root)
-    with pytest.raises(ValueError, match=r"expected 'utility'\."):
-        cid.set_utility("X", lambda values: np.zeros(len(values)))
-
-    with pytest.raises(TypeError, match="Expected pgmpy BaseParameter"):
-        cid.set_probabilities("X", object())
-    with pytest.raises(TypeError, match="Expected pgmpy BaseParameter"):
-        CausalInfluenceDiagram([("X", "Decision")], decision_nodes=["Decision"]).set_policy("Decision", object())
-    with pytest.raises(ValueError, match="targets node 'Y'"):
-        cid.set_probabilities("X", child)
-    with pytest.raises(ValueError, match="evidence .* does not match the parents of node 'Y'"):
-        cid.set_probabilities("Y", wrong_parents)
-
-    cid.set_probabilities("X", root)
-    cid.set_probabilities("Y", child)
-
-
-def test_simulate_distinguishes_missing_and_unfitted_parameterizations():
+def test_simulate_parameters():
     cid = CausalInfluenceDiagram()
     cid.add_node("X")
 
-    for validate in (cid.check_model, lambda: cid.simulate(n_samples=1)):
-        with pytest.raises(ValueError, match="No probability parameterization assigned"):
-            validate()
+    with pytest.raises(ValueError, match="No probability parameterization assigned"):
+        cid.simulate(n_samples=1)
 
-    unfitted = BaseParameter()
-    cid.set_probabilities("X", unfitted)
-    for validate in (cid.check_model, lambda: cid.simulate(n_samples=1)):
-        with pytest.raises(ValueError, match="The probability parameterization assigned to node 'X' is not fitted"):
-            validate()
+    cid.set_probabilities("X", BaseParameter())
+    with pytest.raises(ValueError, match="The probability parameterization assigned to node 'X' is not fitted"):
+        cid.simulate(n_samples=1)
 
 
-def test_check_model_validates_roles_and_utility_assignments():
-    cid = CausalInfluenceDiagram([("X", "Utility")], utility_nodes=["Utility"])
+def test_simulate_parent_changes():
+    cid = CausalInfluenceDiagram([("X", "Y")], decision_nodes=["Y"], latents=["X"])
     cid.set_probabilities("X", parameter("X", [0, 1], {(): [0.5, 0.5]}))
+    cid.set_policy("Y", parameter("Y", [0, 1], {(0,): [0.5, 0.5], (1,): [0.5, 0.5]}, ["X"]))
 
-    with pytest.raises(ValueError, match="No utility function assigned"):
-        cid.check_model()
+    cid.add_node("Z")
+    cid.add_edge("Z", "Y")
+    cid.set_probabilities("Z", parameter("Z", [0, 1], {(): [0.5, 0.5]}))
 
-    cid.set_utility("Utility", lambda values: np.zeros(len(values)))
-    assert cid.check_model() is True
-
-    cid.without_role(role="chance", variables="X", inplace=True)
-    with pytest.raises(ValueError, match="Node 'X' must have exactly one of the roles"):
-        cid.check_model()
+    with pytest.raises(ValueError, match="evidence .* does not match the parents of node 'Y'"):
+        cid.simulate(n_samples=5, rng=1)
 
 
-def test_simulate_samples_policies_and_additive_utility_with_seed():
+def test_simulate():
     cid = CausalInfluenceDiagram(
         ebunch=[
             ("Weather", "Treatment"),
@@ -281,7 +332,7 @@ def test_simulate_samples_policies_and_additive_utility_with_seed():
         (lambda values: ["not numeric"] * len(values), "numeric"),
     ],
 )
-def test_simulate_validates_utility_outputs(utility, message):
+def test_simulate_utility_outputs(utility, message):
     cid = CausalInfluenceDiagram()
     cid.add_node("Utility", role="utility")
     cid.set_utility("Utility", utility)
@@ -290,7 +341,7 @@ def test_simulate_validates_utility_outputs(utility, message):
         cid.simulate(n_samples=2)
 
 
-def test_tabular_cpd_can_be_assigned_when_skpro_is_available():
+def test_simulate_tabular_cpd():
     pytest.importorskip("skpro")
     from pgmpy.parameterization import TabularCPD
 
