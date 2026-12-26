@@ -69,6 +69,9 @@ def test_roles_default_to_chance_and_can_be_declared():
     cid.add_node("Risk", role="chance")
     assert cid.chance_nodes == ["Health", "Latent", "Age", "Risk"]
 
+    with pytest.warns(UserWarning, match="Overwriting role of node 'Risk'"):
+        cid.add_node("Risk", role="chance")
+
     with pytest.warns(UserWarning, match="Overwriting role of node 'Age'"):
         cid.add_node("Age", role="decision")
     assert cid.chance_nodes == ["Health", "Latent", "Risk"]

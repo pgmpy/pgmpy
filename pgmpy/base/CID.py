@@ -136,7 +136,7 @@ class CausalInfluenceDiagram(DAG):
 
         if role is None:
             role = ([r for r in current_roles if r not in previous_roles] or current_roles or ["chance"])[0]
-        elif previous_roles and previous_roles != [role]:
+        elif previous_roles:
             warnings.warn(
                 f"Overwriting role of node {node_for_adding!r} from {previous_roles} to {role!r}.",
                 UserWarning,
