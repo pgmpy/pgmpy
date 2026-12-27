@@ -1,3 +1,4 @@
+import networkx as nx
 import numpy as np
 import pandas as pd
 import pytest
@@ -91,6 +92,23 @@ class TestGSP:
         assert isinstance(first.causal_graph_, PDAG)
         assert set(first.causal_graph_.edges()) == set(second.causal_graph_.edges())
         assert first.optimal_permutations_ == second.optimal_permutations_
+
+    def test_reversal_retests_independence(self):
+        df = dependent_chain_data(0)[["A", "B", "C"]]
+        estimator = SP(ci_test="g_sq", show_progress=False)
+        estimator.fit(df)
+
+        edges = estimator._build_imap_edges(("A", "C", "B"))
+        assert len(edges) == 3
+
+        graph = DAG()
+        graph.add_nodes_from(df.columns)
+        graph.add_edges_from(edges)
+        reversed_graph = estimator._reverse_if_covered(graph, "C", "B")
+        assert reversed_graph is not None
+
+        new_edges = estimator._build_imap_edges(tuple(nx.topological_sort(reversed_graph)))
+        assert {frozenset(edge) for edge in new_edges} == {frozenset(("A", "B")), frozenset(("B", "C"))}
 
     def test_reverse_if_covered(self):
         graph = DAG([("A", "B"), ("A", "C"), ("B", "C")])
