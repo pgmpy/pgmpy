@@ -118,12 +118,13 @@ class DoubleMLRegressor(BaseCausalPrediction):
     >>> import numpy as np
     >>> import pandas as pd
     >>> from sklearn.linear_model import LinearRegression
+    >>> import io
     >>> from pgmpy.base.DAG import DAG
     >>> from pgmpy.prediction import DoubleMLRegressor
 
     >>> # Simulate data from a linear Gaussian BN that we use to estimate the causal effect from.
-    >>> lgbn = DAG.from_dagitty(
-    ...     "dag { X -> T [beta=0.2] X -> Y [beta=0.3] T -> Y [beta=0.4] }"
+    >>> lgbn = DAG.load(
+    ...     io.StringIO("dag { X -> T [beta=0.2] X -> Y [beta=0.3] T -> Y [beta=0.4] }")
     ... )
     >>> data = lgbn.simulate(n_samples=10000, rng=42)
     >>> X = data.loc[:, ["X", "T"]]

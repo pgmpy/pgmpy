@@ -44,8 +44,7 @@ class UAIReader(BaseReader):
     - :footcite:t:`uai_2008_format`
     """
 
-    format_name = "uai"
-    file_extensions = ["uai"]
+    _tags = {"name": "uai"}
 
     def __init__(self, path=None, string=None):
         super().__init__(path=path, string=string)
@@ -333,9 +332,11 @@ class UAIWriter(BaseWriter):
     >>> writer.write("asia.uai")
     """
 
-    format_name = "uai"
-    file_extensions = ["uai"]
-    supported_models = (DiscreteBayesianNetwork, DiscreteMarkovNetwork)
+    _tags = {
+        "name": "uai",
+        "supported_graph_types": [DiscreteBayesianNetwork, DiscreteMarkovNetwork],
+        "capability:parameters": True,
+    }
 
     def __init__(self, model, round_values=None):
         super().__init__(model)

@@ -91,6 +91,34 @@ class TestADMGConversion:
         admg.add_node("E")
         assert admg.to_dag().to_admg() == admg
 
+    def test_to_mag(self):
+        """Inducing paths become edges, oriented by ancestry; a pair with `->` and `<>` keeps `->`; roles are kept."""
+        admg = ADMG(
+            edge_list=[
+                ("A", "B", "<>"),
+                ("A", "C", "<>"),
+                ("B", "D", "<>"),
+                ("A", "D", "->"),
+                ("A", "D", "<>"),
+                ("B", "C", "->"),
+            ],
+            exposures={"A"},
+            outcomes={"D"},
+        )
+        admg.add_node("E")
+        mag = admg.to_mag()
+        assert sorted(mag.get_edges(data=True)) == [
+            ("A", "B", "<>"),
+            ("A", "C", "<>"),
+            ("A", "D", "->"),
+            ("B", "C", "->"),
+            ("B", "D", "<>"),
+            ("C", "D", "<>"),
+        ]
+        assert set(mag.nodes()) == {"A", "B", "C", "D", "E"}
+        assert mag.exposures == {"A"}
+        assert mag.outcomes == {"D"}
+
     def test_to_dag_name_collision(self):
         admg = ADMG(edge_list=[("X", "Y", "<>"), ("U_X_Y", "X", "->")])
         with pytest.raises(ValueError, match="U_X_Y"):

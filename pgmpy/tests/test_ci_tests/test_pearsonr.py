@@ -153,6 +153,9 @@ def test_no_degrees_of_freedom():
     assert test.p_value_ == 1.0
     assert test.dof_ == 0
 
+    test(X="A", Y="B", Z=[])
+    assert test.dof_ == 1
+
 
 @pytest.mark.filterwarnings("ignore::scipy.stats.ConstantInputWarning")
 def test_unconditional_matches_scipy():
@@ -162,7 +165,7 @@ def test_unconditional_matches_scipy():
         result = Pearsonr(data=pd.DataFrame({"A": a, "B": b}))._compute_result(X="A", Y="B", Z=[])
         assert result.statistic == pytest.approx(expected.statistic, rel=1e-12, nan_ok=True)
         assert result.p_value == pytest.approx(expected.pvalue, rel=1e-9, nan_ok=True)
-        assert result.attributes == {}
+        assert result.attributes == {"dof_": len(a) - 2}
 
 
 def test_non_numeric_column_raises():

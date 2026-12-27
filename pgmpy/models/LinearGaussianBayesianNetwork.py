@@ -11,11 +11,10 @@ from scipy.stats import multivariate_normal
 from pgmpy import logger
 from pgmpy.base import DAG
 from pgmpy.factors.continuous import LinearGaussianCPD
-from pgmpy.models._file_io import _FileIOMixin
 from pgmpy.utils._random import _rename_to_rng
 
 
-class LinearGaussianBayesianNetwork(_FileIOMixin, DAG):
+class LinearGaussianBayesianNetwork(DAG):
     """
     Class to represent Linear Gaussian Bayesian Networks (LGBN).
 

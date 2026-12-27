@@ -1,11 +1,10 @@
-import os
-
 import networkx as nx
 import numpy as np
 import numpy.testing as npt
 import pytest
 
 from pgmpy.models import SEM, SEMGraph
+from pgmpy.readwrite import LavaanReader
 
 
 class TestSEM:
@@ -331,28 +330,28 @@ class TestSEM:
         for node in self.demo.err_graph.nodes():
             assert self.demo.err_graph.nodes[node] == {"weight": np.nan}
 
-    def test_from_lavaan(self):
+    def test_from_lavaan(self, tmp_path):
         model_str = """# %load model.lav
                        # measurement model
                          ind60 =~ x1 + x2 + x3
                          dem60 =~ y1 + y2 + y3 + y4
                          dem65 =~ y5 + y6 + y7 + y8
                        # regressions
-                         dem60 ~ ind60
+                         dem60 ~ 1 + ind60
                          dem65 ~ ind60 + dem60
                        # residual correlations
                          y1 ~~ y5
+                         y1 ~~ y1
+                         x4 ~~ x5
                          y2 ~~ y4 + y6
                          y3 ~~ y7
                          y4 ~~ y8
                          y6 ~~ y8
                        """
-        model_from_str = SEM.from_lavaan(string=model_str)
+        model_from_str = LavaanReader(string=model_str, model_class=SEM).read()
 
-        with open("test_model.lav", "w") as f:
-            f.write(model_str)
-        model_from_file = SEM.from_lavaan(filename="test_model.lav")
-        os.remove("test_model.lav")
+        (tmp_path / "model.lav").write_text(model_str)
+        model_from_file = SEM.load(tmp_path / "model.lav")
 
         expected_edges = {
             ("ind60", "x1"),
@@ -371,29 +370,28 @@ class TestSEM:
             ("dem65", "y8"),
         }
 
-        # Undirected Graph, needs to handle when edges returned in reverse.
         expected_err_edges = {
-            ("y1", "y5"),
-            ("y5", "y1"),
-            ("y2", "y6"),
-            ("y6", "y2"),
-            ("y2", "y4"),
-            ("y4", "y2"),
-            ("y3", "y7"),
-            ("y7", "y3"),
-            ("y4", "y8"),
-            ("y8", "y4"),
-            ("y6", "y8"),
-            ("y8", "y6"),
+            frozenset(("y1", "y5")),
+            frozenset(("y2", "y4")),
+            frozenset(("y2", "y6")),
+            frozenset(("y3", "y7")),
+            frozenset(("y4", "y8")),
+            frozenset(("y6", "y8")),
+            frozenset(("x4", "x5")),
         }
-
         expected_latents = {"dem60", "dem65", "ind60"}
-        assert set(model_from_str.graph.edges()) == expected_edges
-        assert set(model_from_file.graph.edges()) == expected_edges
-        assert not set(model_from_str.err_graph.edges()) - expected_err_edges
-        assert not set(model_from_file.err_graph.edges()) - expected_err_edges
-        assert set(model_from_str.latents) == expected_latents
-        assert set(model_from_file.latents) == expected_latents
+
+        deprecated_from_lavaan = SEM.from_lavaan(string="a ~ b", filename=tmp_path / "model.lav")
+        deprecated_syntax = SEM(syntax="lavaan", lavaan_str=model_str.split("\n"))
+        for model in (model_from_str, model_from_file, deprecated_from_lavaan, deprecated_syntax):
+            assert set(model.graph.edges()) == expected_edges
+            err_edges = set()
+            for edge in model.err_graph.edges():
+                err_edges.add(frozenset(edge))
+            assert err_edges == expected_err_edges
+            assert set(model.latents) == expected_latents
+            assert {"x4", "x5"} <= set(model.graph.nodes())
+            assert {"x4", "x5"} <= model.observed
 
     def test_from_lisrel(self):
         pass  # TODO: Add this test when done writing the tests for SEMAlg
