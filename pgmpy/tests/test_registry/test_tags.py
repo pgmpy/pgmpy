@@ -1,6 +1,6 @@
 import pytest
-from sklearn.base import clone as sklearn_clone
 from skbase.lookup import all_objects
+from sklearn.base import clone as sklearn_clone
 
 from pgmpy.base import ADMG, DAG, MAG, PAG, PDAG, SimpleCausalModel
 from pgmpy.base._base import _CoreGraph
@@ -65,6 +65,12 @@ def test_graph_tags_are_registered_and_valid(cls):
     assert graph.get_tags() == tags
     for tag_name, tag_value in tags.items():
         check_tag_is_valid(tag_name, tag_value)
+
+
+@pytest.mark.parametrize("cls", [DAG, MAG])
+def test_graph_repr_preserves_object_repr(cls):
+    graph = cls()
+    assert repr(graph) == object.__repr__(graph)
 
 
 @pytest.mark.parametrize(

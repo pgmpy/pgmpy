@@ -45,6 +45,9 @@ class _GraphTagMixin(BaseObject):
         """Return a state-preserving copy when cloned by scikit-learn."""
         return deepcopy(self)
 
+    def __repr__(self) -> str:
+        return object.__repr__(self)
+
     def __init_subclass__(cls, **kwargs):
         super().__init_subclass__(**kwargs)
 
