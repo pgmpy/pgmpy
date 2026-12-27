@@ -74,7 +74,9 @@ class SP(BaseCausalDiscovery):
         Adjacency matrix representation of the learned causal graph.
 
     optimal_permutations_ : list[tuple]
-        All permutations that produce a DAG with the minimum number of edges.
+        The orderings the search found with the minimum number of edges. With ``variant='exhaustive'`` these are every
+        permutation that reaches that minimum. With ``variant='greedy'`` they are the best orderings reached by the
+        restarts, so they are a sample rather than the complete set.
 
     ci_test_ : BaseCITest or callable
         The CI test used for learning, resolved from ``ci_test``.
@@ -322,7 +324,7 @@ class SP(BaseCausalDiscovery):
                     best_ordering = permutation
                     best_edges = edges
                     optimal_permutations = [permutation]
-                elif n_edges == min_edges:
+                elif n_edges == min_edges and permutation not in optimal_permutations:
                     optimal_permutations.append(permutation)
         else:
             max_permutations = factorial(len(nodes))

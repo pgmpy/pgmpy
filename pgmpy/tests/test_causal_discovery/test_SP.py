@@ -95,7 +95,7 @@ class TestGSP:
 
     def test_reversal_retests_independence(self):
         df = dependent_chain_data(0)[["A", "B", "C"]]
-        estimator = SP(ci_test="g_sq", show_progress=False)
+        estimator = SP(ci_test="g_sq", rng=0, show_progress=False)
         estimator.fit(df)
 
         edges = estimator._build_imap_edges(("A", "C", "B"))
