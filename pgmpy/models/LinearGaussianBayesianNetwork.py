@@ -680,7 +680,7 @@ class LinearGaussianBayesianNetwork(_FileIOMixin, DAG):
 
         Currently checks:
         * Each CPD's listed parents match the graph's parents.
-        * Each LinearGaussian CPD has ``len(beta) == len(evidence) + 1``.
+        * Each CPD's `beta` has an intercept and one coefficient per parent.
 
         Returns
         -------
@@ -694,10 +694,7 @@ class LinearGaussianBayesianNetwork(_FileIOMixin, DAG):
                 if set(cpd.evidence) != set(self.get_parents(node)):
                     raise ValueError("CPD associated with %s doesn't have proper parents associated with it." % node)
                 if len(cpd.beta) != len(cpd.evidence) + 1:
-                    raise ValueError(
-                        f"CPD for {node} has {len(cpd.beta)} beta coefficients but "
-                        f"expected {len(cpd.evidence) + 1} (intercept plus one per parent)."
-                    )
+                    raise ValueError(f"`beta` of the CPD for {node} must have length {len(cpd.evidence) + 1}.")
         return True
 
     def get_cardinality(self, node: Any) -> None:
