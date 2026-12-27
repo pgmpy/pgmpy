@@ -1,4 +1,5 @@
 import numpy as np
+import pandas as pd
 import pytest
 from sklearn.utils.estimator_checks import parametrize_with_checks
 
@@ -57,15 +58,30 @@ class TestSP:
         assert est1.optimal_permutations_ == est2.optimal_permutations_
 
 
+def dependent_chain_data(seed, n_samples=2000):
+    rng = np.random.default_rng(seed)
+    a = rng.integers(0, 2, n_samples)
+    b = np.where(rng.random(n_samples) < 0.9, a, 1 - a)
+    c = np.where(rng.random(n_samples) < 0.9, b, 1 - b)
+    d = rng.integers(0, 2, n_samples)
+    e = np.where(rng.random(n_samples) < 0.9, d, 1 - d)
+    return pd.DataFrame({"A": a, "B": b, "C": c, "D": d, "E": e})
+
+
 class TestGSP:
-    @pytest.mark.parametrize("seed", [1, 2, 3, 7, 42])
+    @pytest.mark.parametrize("seed", [0, 1, 2, 3, 4, 5])
     def test_matches_exhaustive_edge_count(self, seed):
-        df = load_model("bnlearn/cancer").simulate(n_samples=1000, rng=seed)
+        df = dependent_chain_data(seed)
 
         exhaustive = SP(ci_test="g_sq", rng=seed, show_progress=False).fit(df)
         greedy = SP(ci_test="g_sq", variant="greedy", rng=seed, show_progress=False).fit(df)
 
         assert len(greedy.causal_graph_.edges()) == len(exhaustive.causal_graph_.edges())
+        assert {frozenset(edge) for edge in greedy.causal_graph_.edges()} == {
+            frozenset(("A", "B")),
+            frozenset(("B", "C")),
+            frozenset(("D", "E")),
+        }
         assert greedy.optimal_permutations_
 
     def test_pdag_and_reproducibility(self, cancer_data):
