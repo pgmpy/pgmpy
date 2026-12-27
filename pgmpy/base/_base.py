@@ -7,18 +7,21 @@ import networkx as nx
 import pandas as pd
 
 from pgmpy.base._algorithms import _GraphAlgorithms
+from pgmpy.base._graph_tags import _GraphTagMixin
 from pgmpy.base._mixin_roles import _GraphRolesMixin
 from pgmpy.base._plotting import _GraphPlotting
 
 
-class _CoreGraph(nx.MultiGraph, _GraphAlgorithms, _GraphRolesMixin, _GraphPlotting):
+class _CoreGraph(nx.MultiGraph, _GraphAlgorithms, _GraphRolesMixin, _GraphPlotting, _GraphTagMixin):
     """
     Base class for all graph types in pgmpy.
 
     This class provides a generalized representation for all graph `edge_types` in pgmpy. All specific graph classes
     (e.g., `DAG`, `PDAG`, ...) inherit from `_CoreGraph`. Subclasses are expected to define their own
-    `SUPPORTED_EDGE_TYPES` to restrict the kinds of edges they can store. It also provides generalized algorithms and
-    methods that work across all inheriting graphs.
+    `SUPPORTED_EDGE_TYPES` to restrict the kinds of edges they can store. These legacy class attributes are mirrored
+    by the ``supported_edge_types``, ``supports_latents``, ``supports_invisible_edges``, and
+    ``supports_parallel_edges`` tags. It also provides generalized algorithms and methods that work across all
+    inheriting graphs.
 
     Parameters
     ----------

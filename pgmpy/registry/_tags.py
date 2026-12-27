@@ -31,6 +31,7 @@ from pgmpy.base import ADMG, DAG, MAG, PAG, PDAG
 from pgmpy.models import DiscreteBayesianNetwork, DiscreteMarkovNetwork, LinearGaussianBayesianNetwork, SEMGraph
 
 OBJECT_TYPES = [
+    "graph",
     "causal_discovery",
     "ci_test",
     "structure_score",
@@ -41,9 +42,13 @@ OBJECT_TYPES = [
     "writer",
 ]
 
+NAMED_OBJECT_TYPES = [object_type for object_type in OBJECT_TYPES if object_type != "graph"]
+
 METRIC_TYPES = ["supervised_metric", "unsupervised_metric"]
 
 DATA_TYPES = ["discrete", "continuous", "mixed"]
+
+EDGE_TYPES = ["--", "-o", "o-", "->", "<-", "o>", "<o", "<>", "oo"]
 
 GRAPH_TYPES = [
     DAG,
@@ -104,7 +109,7 @@ class name(_BaseTag):
 
     _tags = {
         "tag_name": "name",
-        "parent_type": OBJECT_TYPES,
+        "parent_type": NAMED_OBJECT_TYPES,
         "tag_type": "str",
         "short_descr": "Unique lowercase name of the object.",
     }
@@ -194,6 +199,55 @@ class is_symmetric(_BaseTag):
         "parent_type": ["ci_test", "supervised_metric"],
         "tag_type": "bool",
         "short_descr": "Whether swapping the two inputs leaves the result unchanged.",
+    }
+
+
+# -------------
+# Graph classes
+# -------------
+
+
+class supported_edge_types(_BaseTag):
+    """Edge endpoint types the graph class can represent."""
+
+    _tags = {
+        "tag_name": "supported_edge_types",
+        "parent_type": ["graph"],
+        "tag_type": ("list", EDGE_TYPES),
+        "short_descr": "Edge endpoint types the graph class can represent.",
+    }
+
+
+class supports_latents(_BaseTag):
+    """Whether the graph class supports explicit latent variables."""
+
+    _tags = {
+        "tag_name": "supports_latents",
+        "parent_type": ["graph"],
+        "tag_type": "bool",
+        "short_descr": "Whether the graph class supports explicit latent variables.",
+    }
+
+
+class supports_invisible_edges(_BaseTag):
+    """Whether the graph class can represent invisible directed edges."""
+
+    _tags = {
+        "tag_name": "supports_invisible_edges",
+        "parent_type": ["graph"],
+        "tag_type": "bool",
+        "short_descr": "Whether the graph class can represent invisible directed edges.",
+    }
+
+
+class supports_parallel_edges(_BaseTag):
+    """Whether the graph class allows multiple edge types between a node pair."""
+
+    _tags = {
+        "tag_name": "supports_parallel_edges",
+        "parent_type": ["graph"],
+        "tag_type": "bool",
+        "short_descr": "Whether the graph class allows multiple edge types between a node pair.",
     }
 
 

@@ -12,6 +12,7 @@ import pandas as pd
 
 from pgmpy import logger
 from pgmpy.base._file_io import _FileIOMixin
+from pgmpy.base._graph_tags import _GraphTagMixin
 from pgmpy.base._mixin_roles import _GraphRolesMixin
 from pgmpy.ci_tests import BaseCITest, get_ci_test
 from pgmpy.independencies import Independencies
@@ -22,8 +23,11 @@ if TYPE_CHECKING:
     from pgmpy.base import ADMG
 
 
-class DAG(_FileIOMixin, _GraphRolesMixin, nx.DiGraph):
+class DAG(_FileIOMixin, _GraphRolesMixin, nx.DiGraph, _GraphTagMixin):
     """Directed Graphical Model, graph with vertex roles.
+
+    Graph metadata is available through the ``graph`` skbase tags. This class
+    supports directed edges and explicit latent variables.
 
     Each node in the graph can represent either a random variable, ``Factor``,
     or a cluster of random variables. Edges in the graph represent the

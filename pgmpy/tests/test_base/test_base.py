@@ -1345,6 +1345,38 @@ class TestCoreGraph:
         with pytest.raises(ValueError, match="encoding"):
             _CoreGraph(edge_list=[("A", "B", "->")]).to_adjacency(encoding="nonsense")
 
+    def test_graph_tags_follow_legacy_overrides(self):
+        class _DirectedGraph(_CoreGraph):
+            SUPPORTED_EDGE_TYPES = frozenset({"->", "<-", "--"})
+
+        class _NoLatentsGraph(_CoreGraph):
+            SUPPORTS_LATENTS = False
+
+        class _NoParallelGraph(_CoreGraph):
+            SUPPORTS_PARALLEL_EDGES = False
+
+        class _AlwaysVisibleMAG(MAG):
+            SUPPORTS_INVISIBLE_EDGES = False
+
+        assert _DirectedGraph.get_class_tag("supported_edge_types") == ["--", "->", "<-"]
+        graph = _DirectedGraph()
+        with pytest.raises(ValueError, match="edge_type must be one of"):
+            graph.add_edge("A", "B", "<>")
+
+        assert _NoLatentsGraph.get_class_tag("supports_latents") is False
+        with pytest.raises(ValueError, match="[Ll]atent"):
+            _NoLatentsGraph(latents={"U"})
+
+        assert _NoParallelGraph.get_class_tag("supports_parallel_edges") is False
+        graph = _NoParallelGraph()
+        graph.add_edge("A", "B", "->")
+        with pytest.raises(ValueError, match="already has an edge"):
+            graph.add_edge("A", "B", "<>")
+
+        assert _AlwaysVisibleMAG.get_class_tag("supports_invisible_edges") is False
+        graph = _AlwaysVisibleMAG(edge_list=[("A", "D", "->"), ("B", "C", "->")])
+        assert graph.is_visible_edge("B", "C") is True
+
     def test_from_adjacency(self):
         """`from_adjacency` is the inverse of `to_adjacency` for every encoding; the constructed
         graph is of the class it is called on, with that class's edge-type restrictions."""
