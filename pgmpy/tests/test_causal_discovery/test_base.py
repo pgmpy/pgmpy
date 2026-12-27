@@ -158,6 +158,14 @@ def test_fit_narrowing_handles_untagged_and_wider_objects():
     assert bootstrap.get_tag("data_types") == ["continuous"]
     assert bootstrap.get_tag("identifiable_graph") == BootstrapEstimator.get_class_tag("identifiable_graph")
 
+    class MissingValuesAlgorithm(PC):
+        _tags = {**PC._tags, "capability:missing_values": True}
+
+    bootstrap = BootstrapEstimator(
+        MissingValuesAlgorithm(show_progress=False), n_bootstraps=2, n_jobs=1, show_progress=False
+    ).fit(data)
+    assert bootstrap.get_tags()["capability:missing_values"] is False
+
 
 def test_fit_narrows_tags_to_components_used():
     rng = np.random.default_rng(0)

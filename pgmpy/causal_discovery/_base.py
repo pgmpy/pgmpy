@@ -42,6 +42,7 @@ class BaseCausalDiscovery(BaseEstimator, BaseObject):
         "requires_target": None,
         "capability:multivariate": None,
         "capability:expert_knowledge": None,
+        "capability:missing_values": None,
         "assumption:causal_sufficiency": None,
         "assumption:acyclicity": None,
         "assumption:faithfulness": None,
@@ -116,8 +117,11 @@ class BaseCausalDiscovery(BaseEstimator, BaseObject):
         any causal discovery algorithm inheriting from `BaseCausalDiscovery`. Additional keyword arguments are passed to
         `_fit`.
 
-        After fitting, a wrapped estimator (`estimator_`) sets every tag except `name`, and a CI test, score or pairwise
-        estimator narrows `data_types` and the `assumption:*` tags.
+        After fitting, the tags are updated to the objects used for fitting. A wrapped causal discovery estimator,
+        stored by `_fit` as `estimator_`, determines every tag except `name` and `capability:missing_values` (which
+        remains controlled by the wrapper). A CI test (`ci_test_`), a structure or
+        bivariate score (`scoring_method_`), or a pairwise estimator (`pairwise_estimator_`) narrows `data_types` and
+        the `assumption:*` tags.
         """
         # Step 1: Run checks on the dataset.
         X = self._check_fit_data(X)
@@ -130,7 +134,11 @@ class BaseCausalDiscovery(BaseEstimator, BaseObject):
         if estimator is not None:
             tags = type(self).get_class_tags()
             tags.update(
-                {key: value for key, value in estimator.get_tags().items() if key != "name" and value is not None}
+                {
+                    key: value
+                    for key, value in estimator.get_tags().items()
+                    if key not in ("name", "capability:missing_values") and value is not None
+                }
             )
             self.set_tags(**tags)
 
