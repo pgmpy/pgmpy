@@ -136,16 +136,13 @@ class TestNaiveBayesMethods:
         assert self.G1.local_independencies("d") == Independencies(["d", ["b", "c", "e"], "a"])
 
     def test_active_trail_nodes(self):
-        assert sorted(self.G2.active_trail_nodes("d")) == ["d", "g", "l", "s"]
-        assert sorted(self.G2.active_trail_nodes("g")) == ["d", "g", "l", "s"]
-        assert sorted(self.G2.active_trail_nodes("l")) == ["d", "g", "l", "s"]
-        assert sorted(self.G2.active_trail_nodes("s")) == ["d", "g", "l", "s"]
-
-    def test_active_trail_nodes_args(self):
-        assert sorted(self.G2.active_trail_nodes("d", observed="g")) == ["d", "l", "s"]
-        assert sorted(self.G2.active_trail_nodes("l", observed="g")) == ["d", "l", "s"]
-        assert sorted(self.G2.active_trail_nodes("s", observed=["g", "l"])) == ["d", "s"]
-        assert sorted(self.G2.active_trail_nodes("s", observed=["d", "l"])) == ["s"]
+        for start in ["d", "g", "l", "s"]:
+            assert sorted(self.G2.active_trail_nodes(start)[start]) == ["d", "g", "l", "s"]
+        assert sorted(self.G2.active_trail_nodes("d", observed="g")["d"]) == ["d", "l", "s"]
+        assert sorted(self.G2.active_trail_nodes("l", observed="g")["l"]) == ["d", "l", "s"]
+        assert sorted(self.G2.active_trail_nodes("s", observed=["g", "l"])["s"]) == ["d", "s"]
+        assert sorted(self.G2.active_trail_nodes("s", observed=["d", "l"])["s"]) == ["s"]
+        assert not self.G2.is_dconnected("g", "l", observed=["d"])
 
     def test_get_ancestors(self):
         assert sorted(self.G1.get_ancestors("b")) == ["a", "b"]

@@ -56,16 +56,13 @@ class BIFReader(BaseReader):
     >>> writer = BIFWriter(asia)
     >>> bif_str = str(writer)
     >>> reader = BIFReader(string=bif_str)
-    >>> print(reader) # doctest: +ELLIPSIS
-    <pgmpy.readwrite.BIF.BIFReader object at 0x...>
 
     References
     ----------
     - :footcite:t:`hulten_domingos_bif`
     """
 
-    format_name = "bif"
-    file_extensions = ["bif"]
+    _tags = {"name": "bif"}
 
     def __init__(self, path=None, string=None, include_properties=False, state_name_type=str):
         super().__init__(path=path, string=string)
@@ -321,14 +318,15 @@ class BIFWriter(BaseWriter):
     >>> from pgmpy.example_models import load_model
     >>> asia = load_model("bnlearn/asia")
     >>> writer = BIFWriter(asia)
-    >>> writer # doctest: +ELLIPSIS
-    <pgmpy.readwrite.BIF.BIFWriter object at 0x...>
     >>> writer.write("asia.bif")
     """
 
-    format_name = "bif"
-    file_extensions = ["bif"]
-    supported_models = (DiscreteBayesianNetwork,)
+    _tags = {
+        "name": "bif",
+        "supported_graph_types": [DiscreteBayesianNetwork],
+        "capability:parameters": True,
+        "default_for": DiscreteBayesianNetwork,
+    }
 
     def __init__(self, model, round_values=None):
         super().__init__(model)

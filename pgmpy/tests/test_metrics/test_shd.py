@@ -62,7 +62,7 @@ def test_shd_unequal_graphs(shd_scorer):
     dag1 = DAG([(1, 2), (1, 3), (3, 2), (3, 4)])
     dag2 = DAG([(1, 2), (1, 3), (3, 2), (3, 5)])
 
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match=r"Differing nodes: \[4, 5\]."):
         shd_scorer(dag1, dag2)
 
 

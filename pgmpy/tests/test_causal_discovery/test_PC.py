@@ -730,6 +730,11 @@ def test_score():
     assert np.round(structure_score, 4) > -3e4
     assert shd, 2
 
+    pdag_est = PC(variant="stable", max_cond_vars=4, show_progress=False).fit(X=data)
+    assert pdag_est.score(X=data) == est.score(X=data)
+    with pytest.raises(ValueError, match='return_type="dag"'):
+        pdag_est.score(X=data, metric="structure_score")
+
 
 def test_stable_variant_order_independence():
 
