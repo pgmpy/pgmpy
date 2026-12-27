@@ -1,10 +1,13 @@
+import io
 import itertools
+import os
 
 import networkx as nx
 import numpy as np
 import pandas as pd
 
-from pgmpy.utils.parser import parse_lavaan
+from pgmpy.base._file_io import _FileIOMixin
+from pgmpy.utils._warnings import _warn_external
 
 
 class SEMGraph:
@@ -115,6 +118,8 @@ class SEMGraph:
                 self.graph.add_edge(t[0], t[1], weight=np.nan)
             else:
                 raise ValueError(f"Expected tuple length: 2 or 3. Got {t} of len {len(t)}")
+        for t in err_corr:
+            self.graph.add_nodes_from(t[:2])
 
         self.latents = set(latents)
         self.observed = set(self.graph.nodes()) - self.latents
@@ -815,7 +820,7 @@ class SEMAlg:
         return pd.DataFrame(samples, columns=observed)
 
 
-class SEM(SEMGraph):
+class SEM(_FileIOMixin, SEMGraph):
     """
     Class for representing Structural Equation Models. This class is a wrapper over
     `SEMGraph` and `SEMAlg` to provide a consistent API over the different representations.
@@ -828,11 +833,11 @@ class SEM(SEMGraph):
 
     def __init__(self, syntax, **kwargs):
         """
-        Initialize a `SEM` object. Preferred way to initialize the object is to use one of
-        the `from_lavaan`, `from_graph`, `from_lisrel`, or `from_RAM` methods.
+        Initialize a `SEM` object. Preferred way to initialize the object is to use `load` for a lavaan file, or one
+        of the `from_graph`, `from_lisrel`, or `from_RAM` methods.
 
         There are three possible ways to initialize the model:
-            1. Lavaan syntax: `lavaan_str` needs to be specified.
+            1. Lavaan syntax (deprecated, use `load`): `lavaan_str` needs to be specified.
             2. Graph structure: `ebunch`, `latents`, `err_corr`, and `err_var` need to be specified.
             3. LISREL syntax: `var_names`, `params`, and `fixed_masks` need to be specified.
             4. Reticular Action Model (RAM/all-y) syntax: `var_names`, `B`, `zeta`, and `wedge_y`
@@ -844,22 +849,25 @@ class SEM(SEMGraph):
             The syntax used to initialize the model.
 
         kwargs:
-            For parameter details, check docstrings for `from_lavaan`, `from_graph`, `from_lisrel`,
-            and `from_RAM` methods.
+            For parameter details, check docstrings for `from_graph`, `from_lisrel`, and `from_RAM` methods.
 
         See Also
         --------
-        from_lavaan: Initialize a model using lavaan syntax.
+        load: Initialize a model from a file in lavaan syntax.
         from_graph: Initialize a model using graph structure.
         from_lisrel: Initialize a model using LISREL syntax.
         from_RAM: Initialize a model using Reticular Action Model(RAM/all-y) syntax.
         """
         if syntax.lower() == "lavaan":
-            # Create a SEMGraph model using the lavaan str.
-            ebunch, latents, err_corr, err_var = parse_lavaan(kwargs["lavaan_str"])
+            from pgmpy.readwrite import LavaanReader
 
-            # Call the parent __init__ with the arguments
-            super().__init__(ebunch=ebunch, latents=latents, err_corr=err_corr)
+            _warn_external(
+                '`SEM(syntax="lavaan")` is deprecated since v1.2.0 and will be removed in v2.0. Use '
+                "`SEM.load(filename)` instead, or `SEM.load(io.StringIO(string))` for a string.",
+                FutureWarning,
+            )
+            model = LavaanReader(string="\n".join(kwargs["lavaan_str"]), model_class=SEM).read()
+            super().__init__(ebunch=model.graph.edges(), latents=model.latents, err_corr=model.err_graph.edges())
 
         elif syntax.lower() == "graph":
             super().__init__(
@@ -895,30 +903,36 @@ class SEM(SEMGraph):
 
     @classmethod
     def from_lavaan(cls, string=None, filename=None):
+        """Deprecated, use ``SEM.load(filename)`` instead."""
+        _warn_external(
+            f"`{cls.__name__}.from_lavaan` is deprecated since v1.2.0 and will be removed in v2.0. Use "
+            f"`{cls.__name__}.load(filename)` instead, or `{cls.__name__}.load(io.StringIO(string))` for a string.",
+            FutureWarning,
+        )
+        return cls.load(filename=filename or io.StringIO(string), filetype="lavaan")
+
+    @classmethod
+    def load(cls, filename: str | os.PathLike | io.IOBase, filetype: str | None = None, **kwargs) -> "SEM":
         """
-        Initializes a `SEM` instance using lavaan syntax.
+        Reads the SEM, with its residual correlations, from a file in lavaan syntax.
 
         Parameters
         ----------
-        string: str (default: None)
-            A `lavaan` style multiline set of regression equation representing the model.
-            Refer http://lavaan.ugent.be/tutorial/syntax1.html for details.
+        filename: str, os.PathLike or file-like object
+            The path of the file to read, or a file-like object with the file contents.
 
-        filename: str (default: None)
-            The filename of the file containing the model in lavaan syntax.
+        filetype: str (default: None)
+            The format of the file. lavaan is the only format for SEM.
 
-        Examples
-        --------
+        kwargs: kwargs
+            Additional arguments for ``pgmpy.readwrite.LavaanReader``.
+
+        Returns
+        -------
+        SEM
+            The SEM in the file.
         """
-        if filename:
-            with open(filename) as f:
-                lavaan_str = f.readlines()
-        elif string:
-            lavaan_str = string.split("\n")
-        else:
-            raise ValueError("Either `filename` or `string` need to be specified")
-
-        return cls(syntax="lavaan", lavaan_str=lavaan_str)
+        return super().load(filename=filename, filetype=filetype, model_class=cls, **kwargs)
 
     @classmethod
     def from_graph(cls, ebunch, latents=[], err_corr=[], err_var={}):

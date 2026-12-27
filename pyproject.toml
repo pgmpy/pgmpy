@@ -42,7 +42,7 @@ dependencies = [
 [project.optional-dependencies]
 torch = [
   "torch>=2.5",
-  "pyro-ppl>=1.9.1",
+  "pyro-ppl>=1.9.3",
 ]
 optional = [
   "pgmpy[torch]",
