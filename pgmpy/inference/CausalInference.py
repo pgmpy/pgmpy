@@ -725,7 +725,6 @@ class CausalInference:
         data,
         estimand_strategy="smallest",
         estimator_type="linear",
-        **kwargs,
     ):
         """
         Estimate the average treatment effect (ATE) of X on Y.
@@ -742,19 +741,12 @@ class CausalInference:
             All observed data for this Bayesian Network.
 
         estimand_strategy : str or frozenset
-            Either specify a specific backdoor adjustment set or a strategy.
-            Use ``"smallest"`` to select the smallest estimand of observed
-            variables, or ``"all"`` to estimate the ATE from every identified
-            estimand.
+            Either specify a specific backdoor adjustment set or a strategy. Use ``"smallest"`` to select the smallest
+            estimand of observed variables, or ``"all"`` to estimate the ATE from every identified estimand.
 
         estimator_type : str
-            The type of model to be used to estimate the ATE. Currently only
-            ``"linear"`` is supported, which fits an ordinary least squares
-            regression using :class:`sklearn.linear_model.LinearRegression`
-            and takes the coefficient of the exposure as the effect.
-
-        **kwargs : dict
-            Not supported. Passing any keyword argument raises a ``TypeError``.
+            The type of model to be used to estimate the ATE. Only ``"linear"`` is supported, which uses
+            :class:`sklearn.linear_model.LinearRegression`.
 
         Returns
         -------
@@ -775,8 +767,6 @@ class CausalInference:
         0.001138244615115
 
         """
-        if kwargs:
-            raise TypeError(f"estimate_ate got unexpected keyword arguments: {sorted(kwargs)}")
         valid_estimators = ["linear"]
         if estimator_type not in valid_estimators:
             raise ValueError(f"{estimator_type} is not a valid estimator_type. Please select from {valid_estimators}")
@@ -794,9 +784,9 @@ class CausalInference:
                         adjustment_sets = frozenset({self._simple_decision(adjustment_sets)})
 
                 ate = []
-                for s in adjustment_sets:
-                    reg = LinearRegression().fit(data[[x1] + list(s)], data[x2])
-                    ate.append(reg.coef_[0])
+                for adjustment_set in adjustment_sets:
+                    model = LinearRegression().fit(X=data[[x1, *adjustment_set]], y=data[x2])
+                    ate.append(model.coef_[0])
                 causal_effect.append(np.mean(ate))
             all_path_effects.append(np.prod(causal_effect))
         return np.sum(all_path_effects)
