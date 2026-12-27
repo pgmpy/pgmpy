@@ -2830,6 +2830,7 @@ class TestTabularCPDMethods:
             ],
             evidence=["A", "B", "C"],
             evidence_card=[2, 2, 2],
+            state_names={"J": ["j0", "j1"], "A": ["a0", "a1"], "B": ["b0", "b1"], "C": ["c0", "c1"]},
         )
 
     def test_marginalize_1(self):
@@ -2994,6 +2995,7 @@ class TestTabularCPDMethods:
         )
 
     def test_reorder_parents_inplace(self):
+        state_names = self.cpd2.state_names.copy()
         new_vals = self.cpd2.reorder_parents(["B", "A", "C"])
         np_test.assert_almost_equal(
             compat_fns.to_numpy(new_vals),
@@ -3013,6 +3015,7 @@ class TestTabularCPDMethods:
                 ]
             ),
         )
+        assert self.cpd2.state_names == state_names
 
     def test_reorder_parents(self):
         new_vals = self.cpd2.reorder_parents(["B", "A", "C"])
