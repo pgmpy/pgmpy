@@ -281,7 +281,9 @@ class SP(BaseCausalDiscovery):
                 desc="Searching over permutations",
                 disable=not (self.show_progress and config.SHOW_PROGRESS),
             ):
-                permutation = tuple(rng.permutation(nodes))
+                shuffled_nodes = list(nodes)
+                rng.shuffle(shuffled_nodes)
+                permutation = tuple(shuffled_nodes)
                 edges = self._build_imap_edges(permutation)
 
                 steps_without_improvement = 0
