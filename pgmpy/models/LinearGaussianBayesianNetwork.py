@@ -425,8 +425,8 @@ class LinearGaussianBayesianNetwork(_FileIOMixin, DAG):
         if self.cpds:
             model_copy.add_cpds(*[cpd.copy() for cpd in self.cpds])
 
-        for role, var in self.get_role_dict().copy().items():
-            model_copy.with_role(role=role, variables=var, inplace=True)
+        for role, variables in self.get_role_dict().items():
+            model_copy.with_role(role=role, variables=variables, inplace=True)
 
         return model_copy
 
