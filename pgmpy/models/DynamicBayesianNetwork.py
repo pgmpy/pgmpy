@@ -1171,9 +1171,9 @@ class DynamicBayesianNetwork(DAG):
         >>> dbn.simulate(
         ...     n_time_slices=4, n_samples=2, evidence={("D", 0): 1, ("D", 2): 0}, rng=42
         ... )  # doctest: +NORMALIZE_WHITESPACE  +ELLIPSIS
-          (D, 0) (G, 0) (I, 0) (D, 1) (G, 1)  ... (G, 2) (D, 3) (G, 3) (I, 2) (I, 3)
-        0      1      2      0      1      0  ...      0      1      0      0      1
-        1      1      2      1      1      1  ...      1      0      0      0      1
+          (D, 0) (G, 0) (D, 1) (G, 1) (I, 0)  ... (G, 2) (D, 3) (G, 3) (I, 2) (I, 3)
+        0      1      2      1      1      0  ...      2      1      0      0      1
+        1      1      2      0      0      0  ...      0      1      0      1      1
         <BLANKLINE>
         [2 rows x 12 columns]
 
@@ -1185,9 +1185,9 @@ class DynamicBayesianNetwork(DAG):
         ...     virtual_evidence=[TabularCPD(("D", 2), 2, [[0.7], [0.3]])],
         ...     rng=42
         ... ) # doctest: +NORMALIZE_WHITESPACE  +ELLIPSIS
-          (D, 0) (G, 0) (I, 0) (D, 1) (G, 1)  ... (G, 2) (D, 3) (G, 3) (I, 2) (I, 3)
-        0      1      1      1      1      2  ...      2      0      0      0      1
-        1      0      2      0      0      2  ...      0      0      0      1      1
+          (D, 0) (G, 0) (D, 1) (G, 1) (I, 0)  ... (G, 2) (D, 3) (G, 3) (I, 2) (I, 3)
+        0      1      2      1      1      0  ...      0      1      2      0      0
+        1      0      1      0      2      0  ...      0      1      1      1      0
         <BLANKLINE>
         [2 rows x 12 columns]
 
@@ -1276,28 +1276,31 @@ class DynamicBayesianNetwork(DAG):
             )
             virtual_evi_dict[cpd.variables[0][1]].append(new_cpd)
 
-        # Step 2: Generate first two time samples
+        # Step 2: Generate the time slices up to the last evidence jointly, as evidence conditions the slices before it.
+        last = max([1, *evidence_dict, *virtual_evi_dict])
         const_bn = self.get_constant_bn(t_slice=0)
+        for t_slice in range(1, last):
+            window = self.get_constant_bn(t_slice=t_slice)
+            const_bn.add_nodes_from(window.nodes())
+            const_bn.add_edges_from(window.edges())
+            const_bn.add_cpds(*[cpd for cpd in window.cpds if const_bn.get_cpds(cpd.variable) is None])
         sampled = const_bn.simulate(
             n_samples=n_samples,
-            do={**do_dict[0], **do_dict[1]},
-            evidence={**evidence_dict[0], **evidence_dict[1]},
-            virtual_evidence=[*virtual_evi_dict[0], *virtual_evi_dict[1]],
-            virtual_intervention=[*virtual_inter_dict[0], *virtual_inter_dict[1]],
+            do={var: state for t in range(last + 1) for var, state in do_dict[t].items()},
+            evidence={var: state for t in range(last + 1) for var, state in evidence_dict[t].items()},
+            virtual_evidence=[cpd for t in range(last + 1) for cpd in virtual_evi_dict[t]],
+            virtual_intervention=[cpd for t in range(last + 1) for cpd in virtual_inter_dict[t]],
             include_latents=True,
             rng=rng,
             show_progress=False,
         )
-        if n_time_slices == 1:
+        if n_time_slices <= last + 1:
             sampled = self._postprocess(sampled)
-            sampled = sampled.loc[:, [col for col in sampled.columns if col[1] == 0]]
-
-        elif n_time_slices == 2:
-            sampled = self._postprocess(sampled)
+            sampled = sampled.loc[:, [col for col in sampled.columns if col[1] < n_time_slices]]
 
         else:
-            # Step 3: If n_time_slices > 2, iterate over the time slices and generate samples
-            for t_slice in range(1, n_time_slices - 1):
+            # Step 3: Iterate over the remaining time slices and generate samples
+            for t_slice in range(last, n_time_slices - 1):
                 const_bn = self.get_constant_bn(t_slice=t_slice)
                 partial_colnames = [str(node) + "_" + str(t_slice) for node in self._nodes()]
                 partial_df = sampled.loc[:, partial_colnames]
@@ -1305,11 +1308,6 @@ class DynamicBayesianNetwork(DAG):
                 new_samples = const_bn.simulate(
                     n_samples=n_samples,
                     do={**do_dict[t_slice], **do_dict[t_slice + 1]},
-                    evidence={**evidence_dict[t_slice], **evidence_dict[t_slice + 1]},
-                    virtual_evidence=[
-                        *virtual_evi_dict[t_slice],
-                        *virtual_evi_dict[t_slice + 1],
-                    ],
                     virtual_intervention=[
                         *virtual_inter_dict[t_slice],
                         *virtual_inter_dict[t_slice + 1],
