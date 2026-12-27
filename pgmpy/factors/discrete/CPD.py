@@ -165,7 +165,7 @@ class TabularCPD(DiscreteFactor):
         else:
             expected_cpd_shape = (variable_card, np.prod(evidence_card))
         if values_casted.shape != expected_cpd_shape:
-            raise ValueError(f"values must be of shape {expected_cpd_shape}. Got shape: {values.shape}")
+            raise ValueError(f"values must be of shape {expected_cpd_shape}. Got shape: {values_casted.shape}")
 
         if (values_casted < 0).any():
             raise ValueError("CPD values must be non-negative.")
@@ -213,12 +213,9 @@ class TabularCPD(DiscreteFactor):
             return self.values.reshape(tuple([np.prod(self.cardinality), 1]))
 
     def __str__(self):
-        return self._make_table_str(tablefmt="grid")
+        return self._make_table_str()
 
-    def _str(self, phi_or_p="p", tablefmt="fancy_grid"):
-        return super(self, TabularCPD)._str(phi_or_p, tablefmt)
-
-    def _make_table_str(self, tablefmt="fancy_grid", print_state_names=True, return_list=False) -> str | list[str]:
+    def _make_table_str(self, return_list=False) -> str | list[str]:
         headers_list = []
 
         # Build column headers
@@ -226,24 +223,14 @@ class TabularCPD(DiscreteFactor):
         evidence_card = self.cardinality[1:]
         if evidence:
             col_indexes = np.array(list(product(*[range(i) for i in evidence_card])))
-            if self.state_names and print_state_names:
-                for i in range(len(evidence_card)):
-                    column_header = [str(evidence[i])] + [
-                        f"{evidence[i]}({self.state_names[evidence[i]][d]})" for d in col_indexes.T[i]
-                    ]
-                    headers_list.append(column_header)
-            else:
-                for i in range(len(evidence_card)):
-                    column_header = [str(evidence[i])] + [f"{evidence[i]}_{d}" for d in col_indexes.T[i]]
-                    headers_list.append(column_header)
+            for i in range(len(evidence_card)):
+                column_header = [str(evidence[i])] + [
+                    f"{evidence[i]}({self.state_names[evidence[i]][d]})" for d in col_indexes.T[i]
+                ]
+                headers_list.append(column_header)
 
         # Build row headers
-        if self.state_names and print_state_names:
-            variable_array = [
-                [f"{self.variable}({self.state_names[self.variable][i]})" for i in range(self.variable_card)]
-            ]
-        else:
-            variable_array = [[f"{self.variable}_{i}" for i in range(self.variable_card)]]
+        variable_array = [[f"{self.variable}({self.state_names[self.variable][i]})" for i in range(self.variable_card)]]
         # Stack with data
         labeled_rows = np.hstack((np.array(variable_array).T, compat_fns.to_numpy(self.get_values()))).tolist()
 
@@ -251,7 +238,7 @@ class TabularCPD(DiscreteFactor):
             return headers_list + labeled_rows
 
         # No support for multi-headers in tabulate
-        cdf_str = tabulate(headers_list + labeled_rows, tablefmt=tablefmt)
+        cdf_str = tabulate(headers_list + labeled_rows, tablefmt="grid")
 
         cdf_str = self._truncate_strtable(cdf_str)
 
@@ -314,7 +301,7 @@ class TabularCPD(DiscreteFactor):
         """
         with open(filename, "w") as f:
             writer = csv.writer(f)
-            writer.writerows(self._make_table_str(tablefmt="grid", return_list=True))
+            writer.writerows(self._make_table_str(return_list=True))
 
     def to_dataframe(self):
         """

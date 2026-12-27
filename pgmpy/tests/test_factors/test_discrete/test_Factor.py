@@ -1156,13 +1156,15 @@ class TestTabularCPDInit:
                 [5, 6],
             )
 
-    def test_cpd_init_negative_values(self):
+    def test_cpd_init_invalid_values(self):
         with pytest.raises(ValueError, match="CPD values must be non-negative"):
             TabularCPD(
                 "event",
                 2,
                 [[-0.5], [1.5]],
             )
+        with pytest.raises(ValueError, match="values must be of shape"):
+            TabularCPD("grade", 2, [[0.5], [0.5], [0.1]])
 
     def test_too_wide_cpd_table(self):
         terminal_width, terminal_height = get_terminal_size()
@@ -2784,7 +2786,7 @@ class TestTabularCPDInit:
             evidence_card=[5, 8, 5, 2],
         )
 
-        cdf_str = grasp_cpd._make_table_str(tablefmt="grid")
+        cdf_str = grasp_cpd._make_table_str()
         terminal_width, terminal_height = get_terminal_size()
         list_rows_str = cdf_str.split("\n")
         table_width = len(list_rows_str[0])
