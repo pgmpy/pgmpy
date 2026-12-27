@@ -423,6 +423,10 @@ class LinearGaussianBayesianNetwork(DAG):
         model_copy.add_edges_from(self.edges())
         if self.cpds:
             model_copy.add_cpds(*[cpd.copy() for cpd in self.cpds])
+
+        for role, variables in self.get_role_dict().items():
+            model_copy.with_role(role=role, variables=variables, inplace=True)
+
         return model_copy
 
     @_rename_to_rng("seed")
