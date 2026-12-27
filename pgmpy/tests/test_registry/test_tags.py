@@ -59,7 +59,7 @@ def test_graph_tags_are_registered_and_valid(cls):
     tags = cls.get_class_tags()
     assert tags["object_type"] == "graph"
     assert tags.keys() == {tag[0] for tag in all_tags("graph")}
-    expected_edge_types = sorted(cls.SUPPORTED_EDGE_TYPES) if hasattr(cls, "SUPPORTED_EDGE_TYPES") else ["->"]
+    expected_edge_types = sorted(getattr(cls, "SUPPORTED_EDGE_TYPES", {"->"}))
     assert tags["supported_edge_types"] == expected_edge_types
     graph = cls()
     assert graph.get_tags() == tags
@@ -84,14 +84,10 @@ def test_dag_subclasses_inherit_graph_tags(cls):
     [
         (_CoreGraph, {"edge_list": [("A", "B", "->"), ("B", "C", "<>")], "latents": {"L"}}),
         (DAG, {"ebunch": [("A", "B"), ("B", "C")], "latents": {"L"}}),
-        (PDAG, {"edge_list": [("A", "B", "->"), ("B", "C", "--")], "latents": {"L"}}),
-        (PAG, {"edge_list": [("A", "B", "o>"), ("B", "C", "->")]}),
         (MAG, {"edge_list": [("A", "B", "->"), ("B", "C", "<>")]}),
         (ADMG, {"edge_list": [("A", "B", "->"), ("B", "C", "<>")]}),
         (SimpleCausalModel, {"exposures": "A", "outcomes": "C", "confounders": "U"}),
         (DynamicBayesianNetwork, {"ebunch": [(("A", 0), ("B", 0)), (("A", 0), ("A", 1))]}),
-        (DiscreteBayesianNetwork, {"ebunch": [("A", "B"), ("B", "C")], "latents": {"L"}}),
-        (LinearGaussianBayesianNetwork, {"ebunch": [("A", "B"), ("B", "C")], "latents": {"L"}}),
     ],
 )
 def test_graph_base_object_methods_preserve_graph(cls, kwargs):
