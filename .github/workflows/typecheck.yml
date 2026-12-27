@@ -1,0 +1,43 @@
+name: Type Checks
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.head_ref || github.ref }}
+  cancel-in-progress: ${{ github.event_name != 'merge_group' }}
+
+on:
+  push:
+    branches: ["dev"]
+  pull_request:
+  merge_group:
+
+permissions:
+  contents: read
+
+jobs:
+  pyrefly:
+    name: pyrefly
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v6
+
+      - name: Setup Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install graphviz
+        run: sudo apt-get update && sudo apt-get install graphviz libgraphviz-dev -y
+
+      - name: Install dependencies
+        run: |
+          pip install --upgrade pip
+          pip install -c devtools/typecheck_constraints.txt .[optional,typing]
+
+      - name: Print installed packages
+        run: pip freeze
+
+      - name: Run pyrefly
+        run: pyrefly check --output-format=full-text-with-github

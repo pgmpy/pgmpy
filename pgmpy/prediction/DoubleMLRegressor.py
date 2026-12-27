@@ -291,7 +291,7 @@ class DoubleMLRegressor(BaseCausalPrediction):
         #           compute in-sample predictions.
         self.outcome_est_ = []
         self.treatment_est_ = []
-        if int(self.n_folds) == 1:
+        if self.n_folds == 1:
             outcome_est.fit(covariates_df, outcome_df, sample_weight=sample_weight)
             outcome_pred = outcome_est.predict(covariates_df)
 
