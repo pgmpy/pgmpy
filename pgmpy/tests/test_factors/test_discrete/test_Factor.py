@@ -1156,13 +1156,15 @@ class TestTabularCPDInit:
                 [5, 6],
             )
 
-    def test_cpd_init_negative_values(self):
+    def test_cpd_init_invalid_values(self):
         with pytest.raises(ValueError, match="CPD values must be non-negative"):
             TabularCPD(
                 "event",
                 2,
                 [[-0.5], [1.5]],
             )
+        with pytest.raises(ValueError, match="values must be of shape"):
+            TabularCPD("grade", 2, [[0.5], [0.5], [0.1]])
 
     def test_too_wide_cpd_table(self):
         terminal_width, terminal_height = get_terminal_size()
@@ -2784,7 +2786,7 @@ class TestTabularCPDInit:
             evidence_card=[5, 8, 5, 2],
         )
 
-        cdf_str = grasp_cpd._make_table_str(tablefmt="grid")
+        cdf_str = grasp_cpd._make_table_str()
         terminal_width, terminal_height = get_terminal_size()
         list_rows_str = cdf_str.split("\n")
         table_width = len(list_rows_str[0])
@@ -2830,6 +2832,7 @@ class TestTabularCPDMethods:
             ],
             evidence=["A", "B", "C"],
             evidence_card=[2, 2, 2],
+            state_names={"J": ["j0", "j1"], "A": ["a0", "a1"], "B": ["b0", "b1"], "C": ["c0", "c1"]},
         )
 
     def test_marginalize_1(self):
@@ -2994,6 +2997,7 @@ class TestTabularCPDMethods:
         )
 
     def test_reorder_parents_inplace(self):
+        state_names = self.cpd2.state_names.copy()
         new_vals = self.cpd2.reorder_parents(["B", "A", "C"])
         np_test.assert_almost_equal(
             compat_fns.to_numpy(new_vals),
@@ -3013,6 +3017,7 @@ class TestTabularCPDMethods:
                 ]
             ),
         )
+        assert self.cpd2.state_names == state_names
 
     def test_reorder_parents(self):
         new_vals = self.cpd2.reorder_parents(["B", "A", "C"])

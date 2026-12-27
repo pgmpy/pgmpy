@@ -89,7 +89,7 @@ class TestLGBNMethods:
         assert cpd_X3 not in remaining_cpds
 
     def test_copy(self):
-        model = LinearGaussianBayesianNetwork([("A", "B"), ("B", "C")])
+        model = LinearGaussianBayesianNetwork([("A", "B"), ("B", "C")], latents={"A"}, exposures={"B"}, outcomes={"C"})
         cpd_a = LinearGaussianCPD(variable="A", beta=[1], std=4)
         cpd_b = LinearGaussianCPD(variable="B", beta=[-5, 0.5], std=4, evidence=["A"])
         cpd_c = LinearGaussianCPD(variable="C", beta=[4, -1], std=3, evidence=["B"])
@@ -100,6 +100,7 @@ class TestLGBNMethods:
 
         assert set(copy_model.nodes()) == set(model.nodes())
         assert set(copy_model.edges()) == set(model.edges())
+        assert copy_model.get_role_dict() == model.get_role_dict()
 
         original_cpds = model.get_cpds()
         copied_cpds = copy_model.get_cpds()
