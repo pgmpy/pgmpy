@@ -2,6 +2,7 @@ from collections.abc import Callable
 from itertools import islice, permutations
 from math import factorial
 
+import networkx as nx
 import numpy as np
 import pandas as pd
 from tqdm.auto import tqdm
@@ -48,6 +49,22 @@ class SP(BaseCausalDiscovery):
         Source of randomness, passed to ``numpy.random.default_rng``. If None, fresh entropy is drawn from the operating
         system, so results are not reproducible. It shuffles the variables before searching over permutations.
 
+    variant : str, default='exhaustive'
+        Which search to run. Options are:
+
+        - 'exhaustive': Evaluates every permutation, as in the original SP algorithm.
+        - 'greedy': Runs the Greedy Sparsest Permutation (GSP) algorithm. It starts from a random ordering, builds its
+          minimal I-MAP, and then moves to sparser I-MAPs by reversing covered edges and rebuilding the I-MAP for the
+          resulting ordering. It searches a bounded number of orderings per restart, so it scales to graphs where
+          enumerating permutations is impractical.
+
+    search_depth : int, default=4
+        Maximum number of moves without a strict improvement in the edge count before the greedy search restarts from a
+        new random ordering. Only used when ``variant='greedy'``.
+
+    n_runs : int, default=10
+        Number of random restarts for the greedy search. Only used when ``variant='greedy'``.
+
     Attributes
     ----------
     causal_graph_ : DAG or PDAG
@@ -90,6 +107,7 @@ class SP(BaseCausalDiscovery):
     References
     ----------
     - :footcite:t:`raskutti2019learningdirectedacyclicgraphs`
+    - :footcite:t:`solus2021consistencyguaranteesgreedypermutation`
     """
 
     _tags = {
@@ -118,6 +136,9 @@ class SP(BaseCausalDiscovery):
         show_progress: bool = True,
         *,
         rng: int | np.random.Generator | None = None,
+        variant: str = "exhaustive",
+        search_depth: int = 4,
+        n_runs: int = 10,
     ):
         self.ci_test = ci_test
         self.significance_level = significance_level
@@ -125,6 +146,9 @@ class SP(BaseCausalDiscovery):
         self.return_type = return_type
         self.show_progress = show_progress
         self.rng = rng
+        self.variant = variant
+        self.search_depth = search_depth
+        self.n_runs = n_runs
 
     def _build_imap_edges(
         self,
@@ -173,6 +197,38 @@ class SP(BaseCausalDiscovery):
 
         return edges
 
+    def _reverse_if_covered(self, graph: DAG, u: str, v: str) -> DAG | None:
+        """
+        Reverse the edge ``u -> v`` if it is covered, i.e. if the parents of ``u`` are the parents of ``v`` with
+        ``u`` removed.
+
+        Reversing a covered edge yields a graph that is Markov equivalent to ``graph``, which makes the reversal a
+        candidate move for the greedy search over sparse I-MAPs.
+
+        Parameters
+        ----------
+        graph : DAG
+            The graph containing the edge ``u -> v``.
+
+        u : str
+            Tail of the edge to reverse.
+
+        v : str
+            Head of the edge to reverse.
+
+        Returns
+        -------
+        DAG or None
+            A copy of ``graph`` with the edge reversed, or None if the edge is not covered.
+        """
+        if set(graph.predecessors(u)) != set(graph.predecessors(v)) - {u}:
+            return None
+
+        reversed_graph = graph.copy()
+        reversed_graph.remove_edge(u, v)
+        reversed_graph.add_edge(v, u)
+        return reversed_graph
+
     def _fit(self, X: pd.DataFrame):
         """
         The fitting procedure for the SP algorithm.
@@ -188,10 +244,23 @@ class SP(BaseCausalDiscovery):
             Returns the instance with the fitted attributes.
         """
         # Step 0: Check inputs
-        if self.max_iter is not None and self.max_iter < 1:
-            raise ValueError(f"max_iter must be at least 1 to evaluate at least one permutation, got {self.max_iter}.")
+        if self.variant not in ("exhaustive", "greedy"):
+            raise ValueError(f"variant must be one of: exhaustive, greedy. Got: {self.variant}")
         if self.return_type.lower() not in ("dag", "pdag"):
             raise ValueError(f"return_type must be one of: dag, pdag. Got: {self.return_type}")
+
+        if self.variant == "greedy":
+            if self.max_iter is not None:
+                raise ValueError(
+                    "max_iter is only used by the exhaustive variant. Use search_depth and n_runs for the greedy "
+                    f"variant, got max_iter={self.max_iter}."
+                )
+            if self.search_depth < 1:
+                raise ValueError(f"search_depth must be at least 1, got: {self.search_depth}.")
+            if self.n_runs < 1:
+                raise ValueError(f"n_runs must be at least 1, got: {self.n_runs}.")
+        elif self.max_iter is not None and self.max_iter < 1:
+            raise ValueError(f"max_iter must be at least 1 to evaluate at least one permutation, got {self.max_iter}.")
 
         # Step 1: Initialize variables and data structures.
         self.ci_test_ = get_ci_test(test=self.ci_test, data=X)
@@ -200,40 +269,88 @@ class SP(BaseCausalDiscovery):
         rng = np.random.default_rng(self.rng)
         rng.shuffle(nodes)
 
-        # Step 2: Run the iterations.
+        # Step 2: Search over orderings.
         min_edges = np.inf
         best_ordering = None
         best_edges = None
         optimal_permutations = []
 
-        max_permutations = factorial(len(nodes))
-        n_iterations = min(self.max_iter, max_permutations) if self.max_iter is not None else max_permutations
-        permutation_iter = islice(permutations(nodes), n_iterations)
+        if self.variant == "greedy":
+            for _ in tqdm(
+                range(self.n_runs),
+                desc="Searching over permutations",
+                disable=not (self.show_progress and config.SHOW_PROGRESS),
+            ):
+                permutation = tuple(rng.permutation(nodes))
+                edges = self._build_imap_edges(permutation)
 
-        for permutation in tqdm(
-            permutation_iter,
-            total=n_iterations,
-            desc="Searching over permutations",
-            disable=not (self.show_progress and config.SHOW_PROGRESS),
-        ):
-            edges = self._build_imap_edges(
-                permutation,
-                n_edge_limit=min_edges,
-            )
-            if edges is None:
-                continue
+                steps_without_improvement = 0
+                while steps_without_improvement < self.search_depth:
+                    graph = DAG()
+                    graph.add_nodes_from(nodes)
+                    graph.add_edges_from(edges)
 
-            n_edges = len(edges)
+                    covered_edges = [
+                        (u, v)
+                        for u, v in graph.edges()
+                        if set(graph.predecessors(u)) == set(graph.predecessors(v)) - {u}
+                    ]
+                    if not covered_edges:
+                        break
 
-            # If new graph with minimum edges is found, it restarts the list of optimal permutations
-            if n_edges < min_edges:
-                min_edges = n_edges
-                best_ordering = permutation
-                best_edges = edges
-                optimal_permutations = [permutation]
-            # If the graph is tied with current minimum, it adds it to the list
-            elif n_edges == min_edges:
-                optimal_permutations.append(permutation)
+                    u, v = covered_edges[rng.integers(len(covered_edges))]
+                    reversed_graph = self._reverse_if_covered(graph, u, v)
+                    candidate_permutation = tuple(nx.topological_sort(reversed_graph))
+
+                    candidate_edges = self._build_imap_edges(candidate_permutation, n_edge_limit=len(edges))
+                    if candidate_edges is None:
+                        steps_without_improvement += 1
+                        continue
+
+                    if len(candidate_edges) < len(edges):
+                        steps_without_improvement = 0
+                    else:
+                        steps_without_improvement += 1
+                    permutation = candidate_permutation
+                    edges = candidate_edges
+
+                n_edges = len(edges)
+                if n_edges < min_edges:
+                    min_edges = n_edges
+                    best_ordering = permutation
+                    best_edges = edges
+                    optimal_permutations = [permutation]
+                elif n_edges == min_edges:
+                    optimal_permutations.append(permutation)
+        else:
+            max_permutations = factorial(len(nodes))
+            n_iterations = min(self.max_iter, max_permutations) if self.max_iter is not None else max_permutations
+            permutation_iter = islice(permutations(nodes), n_iterations)
+
+            for permutation in tqdm(
+                permutation_iter,
+                total=n_iterations,
+                desc="Searching over permutations",
+                disable=not (self.show_progress and config.SHOW_PROGRESS),
+            ):
+                edges = self._build_imap_edges(
+                    permutation,
+                    n_edge_limit=min_edges,
+                )
+                if edges is None:
+                    continue
+
+                n_edges = len(edges)
+
+                # If new graph with minimum edges is found, it restarts the list of optimal permutations
+                if n_edges < min_edges:
+                    min_edges = n_edges
+                    best_ordering = permutation
+                    best_edges = edges
+                    optimal_permutations = [permutation]
+                # If the graph is tied with current minimum, it adds it to the list
+                elif n_edges == min_edges:
+                    optimal_permutations.append(permutation)
 
         self.optimal_permutations_ = optimal_permutations
 

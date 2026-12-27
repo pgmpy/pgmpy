@@ -55,3 +55,46 @@ class TestSP:
         est2.fit(cancer_data)
         assert set(est1.causal_graph_.edges()) == set(est2.causal_graph_.edges())
         assert est1.optimal_permutations_ == est2.optimal_permutations_
+
+
+class TestGSP:
+    @pytest.mark.parametrize("seed", [1, 2, 3, 7, 42])
+    def test_matches_exhaustive_edge_count(self, seed):
+        df = load_model("bnlearn/cancer").simulate(n_samples=1000, rng=seed)
+
+        exhaustive = SP(ci_test="g_sq", rng=seed, show_progress=False).fit(df)
+        greedy = SP(ci_test="g_sq", variant="greedy", rng=seed, show_progress=False).fit(df)
+
+        assert len(greedy.causal_graph_.edges()) == len(exhaustive.causal_graph_.edges())
+        assert greedy.optimal_permutations_
+
+    def test_pdag_and_reproducibility(self, cancer_data):
+        first = SP(ci_test="g_sq", variant="greedy", return_type="pdag", rng=42, show_progress=False).fit(cancer_data)
+        second = SP(ci_test="g_sq", variant="greedy", return_type="pdag", rng=42, show_progress=False).fit(cancer_data)
+
+        assert isinstance(first.causal_graph_, PDAG)
+        assert set(first.causal_graph_.edges()) == set(second.causal_graph_.edges())
+        assert first.optimal_permutations_ == second.optimal_permutations_
+
+    def test_reverse_if_covered(self):
+        graph = DAG([("A", "B"), ("A", "C"), ("B", "C")])
+        estimator = SP()
+
+        assert estimator._reverse_if_covered(graph, "A", "C") is None
+
+        reversed_graph = estimator._reverse_if_covered(graph, "B", "C")
+        assert set(reversed_graph.edges()) == {("A", "B"), ("A", "C"), ("C", "B")}
+        assert set(graph.edges()) == {("A", "B"), ("A", "C"), ("B", "C")}
+
+    @pytest.mark.parametrize(
+        "kwargs",
+        [
+            {"variant": "exact"},
+            {"variant": "greedy", "search_depth": 0},
+            {"variant": "greedy", "n_runs": 0},
+            {"variant": "greedy", "max_iter": 10},
+        ],
+    )
+    def test_validation(self, kwargs, cancer_data):
+        with pytest.raises(ValueError):
+            SP(ci_test="g_sq", show_progress=False, **kwargs).fit(cancer_data)
