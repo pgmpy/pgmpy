@@ -26,6 +26,14 @@ data types that a causal discovery algorithm accepts, or the assumptions of its 
    ~pgmpy.registry.all_tags
    ~pgmpy.registry.check_tag_is_valid
 
+Graph Classes
+-------------
+
+Graph classes expose metadata about their supported edge types and capabilities through ``get_class_tag`` and
+``get_class_tags``. The uppercase class attributes remain available for compatibility and are reflected in these tags.
+
+.. pgmpy-tags:: graph
+
 Causal Discovery Algorithms
 ---------------------------
 
