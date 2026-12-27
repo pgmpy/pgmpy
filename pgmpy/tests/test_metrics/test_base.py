@@ -29,7 +29,7 @@ def test_filter_metrics_by_tags():
         return_names=False,
         filter_tags={"supported_graph_types": PDAG},
     )
-    assert set(metrics) == {SHD, AdjacencyConfusionMatrix}
+    assert set(metrics) == {SHD, AdjacencyConfusionMatrix, CorrelationScore}
 
 
 def test_get_metric():

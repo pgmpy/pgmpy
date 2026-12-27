@@ -351,6 +351,15 @@ class TestFactorMethods:
         value = df.query('PKA=="AVG" and Raf =="HIGH" and PKC=="LOW"')["LOW"].values[0]
         np_test.assert_almost_equal(value, 0.8652899)
         np_test.assert_array_almost_equal(df.sum(axis=1).values, np.ones(27))
+        assert list(df.columns) == ["LOW", "AVG", "HIGH"]
+        assert df.index[0] == ("LOW", "LOW", "LOW")
+        np_test.assert_array_almost_equal(df.values, compat_fns.to_numpy(cpd.get_values()).T)
+
+        cpd = TabularCPD("size", 2, [[0.49], [0.51]], state_names={"size": [("small", 0), ("large", 1)]})
+        df = cpd.to_dataframe()
+        assert df.columns.name == "size"
+        assert list(df.columns) == [("small", 0), ("large", 1)]
+        np_test.assert_array_almost_equal(df.values, [[0.49, 0.51]])
 
     def test_set_value(self):
         model = load_model("bnlearn/asia")
@@ -2821,6 +2830,7 @@ class TestTabularCPDMethods:
             ],
             evidence=["A", "B", "C"],
             evidence_card=[2, 2, 2],
+            state_names={"J": ["j0", "j1"], "A": ["a0", "a1"], "B": ["b0", "b1"], "C": ["c0", "c1"]},
         )
 
     def test_marginalize_1(self):
@@ -2985,6 +2995,7 @@ class TestTabularCPDMethods:
         )
 
     def test_reorder_parents_inplace(self):
+        state_names = self.cpd2.state_names.copy()
         new_vals = self.cpd2.reorder_parents(["B", "A", "C"])
         np_test.assert_almost_equal(
             compat_fns.to_numpy(new_vals),
@@ -3004,6 +3015,7 @@ class TestTabularCPDMethods:
                 ]
             ),
         )
+        assert self.cpd2.state_names == state_names
 
     def test_reorder_parents(self):
         new_vals = self.cpd2.reorder_parents(["B", "A", "C"])

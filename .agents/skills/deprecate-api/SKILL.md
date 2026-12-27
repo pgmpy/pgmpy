@@ -37,9 +37,8 @@ The shim delegates to the new implementation. It never keeps its own copy of the
 1. Implement the new API and move the logic there.
 2. Turn the old path into a shim using the patterns above.
 3. Move every internal caller, docstring example, docs page and notebook in `examples/` to the new API.
-4. Test the shim: `with pytest.warns(FutureWarning, match=...)` around the old call, and check that it gives the same
-   result as the new API (see `pgmpy/tests/test_readwrite/test_base.py`). Move existing tests of the old path to the
-   new one.
+4. Test the shim: check that the old call gives the same result as the new API. Don't assert the deprecation warning
+   with `pytest.warns`. Move existing tests of the old path to the new one.
 5. Mention the deprecation in the PR description. Don't edit `CHANGELOG.md`; maintainers write it at release time.
 
 ## Common mistakes

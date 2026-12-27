@@ -63,6 +63,7 @@ class _LegacyCITestAdapter:
     def run_test(self, X, Y, Z):
         result = self.fn(X, Y, Z, data=self.data, boolean=False)
         self.statistic_, self.p_value_ = result[0], result[1]
+        self.effect_size_ = abs(self.statistic_)
         return self.statistic_, self.p_value_
 
     def is_independent(self, X, Y, Z=(), significance_level=0.05):

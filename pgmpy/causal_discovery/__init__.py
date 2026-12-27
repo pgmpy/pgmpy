@@ -4,6 +4,7 @@ from .ChowLiu import ChowLiu
 from .ExhaustiveSearch import ExhaustiveSearch
 from .ExpertInLoop import ExpertInLoop
 from .ExpertKnowledge import ExpertKnowledge
+from .FCI import FCI
 from .GES import GES
 from .HillClimbSearch import HillClimbSearch
 from .IGCI import IGCI
@@ -23,6 +24,7 @@ __all__ = [
     "ExhaustiveSearch",
     "ExpertInLoop",
     "ExpertKnowledge",
+    "FCI",
     "GES",
     "HillClimbSearch",
     "IGCI",

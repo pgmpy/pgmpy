@@ -62,13 +62,14 @@ class NaiveIVRegressor(BaseCausalPrediction):
     --------
     >>> # Example 1: Basic usage with LinearRegression estimators
     >>> import pandas as pd
+    >>> import io
     >>> from pgmpy.base import DAG
     >>> from sklearn.linear_model import LinearRegression
     >>> from pgmpy.prediction import NaiveIVRegressor
     >>>
     >>> # Simulate data from a linear Gaussian Bayesian network
-    >>> lgbn = DAG.from_dagitty(
-    ...     "dag { Z1 -> X [beta=0.2] Z2 -> X [beta=0.2] X -> Y [beta=0.3] }"
+    >>> lgbn = DAG.load(
+    ...     io.StringIO("dag { Z1 -> X [beta=0.2] Z2 -> X [beta=0.2] X -> Y [beta=0.3] }")
     ... )
     >>> data = lgbn.simulate(1000, rng=42)  # returns a pandas DataFrame
     >>> df = data.loc[:, ["X", "Z1", "Z2"]]
@@ -92,14 +93,17 @@ class NaiveIVRegressor(BaseCausalPrediction):
 
     >>> # Example 2: Usage with multiple instruments and pretreatment
     >>> import pandas as pd
+    >>> import io
     >>> from pgmpy.base import DAG
     >>> from sklearn.linear_model import LinearRegression
     >>> from pgmpy.prediction import NaiveIVRegressor
     >>>
     >>> # Simulate data from a linear Gaussian Bayesian Network
-    >>> lgbn = DAG.from_dagitty(
-    ...     "dag { U1 -> X [beta=0.3] U2 -> X [beta=0.2] U3 -> X [beta=0.1] "
-    ...     "U4 -> X [beta=0.2] X -> Y [beta=0.6] P -> Y [beta=0.2] }"
+    >>> lgbn = DAG.load(
+    ...     io.StringIO(
+    ...         "dag { U1 -> X [beta=0.3] U2 -> X [beta=0.2] U3 -> X [beta=0.1] "
+    ...         "U4 -> X [beta=0.2] X -> Y [beta=0.6] P -> Y [beta=0.2] }"
+    ...     )
     ... )
     >>> data = lgbn.simulate(300, rng=42)
     >>> df = data.loc[:, ["X", "U1", "U2", "U3", "P"]]
