@@ -154,6 +154,7 @@ class _CoreGraph(nx.MultiGraph, _GraphAlgorithms, _GraphRolesMixin, _GraphPlotti
     SUPPORTED_EDGE_TYPES = frozenset(["--", "-o", "o-", "->", "<-", "o>", "<o", "<>", "oo"])
     SUPPORTS_LATENTS = True
     SUPPORTS_INVISIBLE_EDGES = True
+    SUPPORTS_PARALLEL_EDGES = True
     MARKERS_TO_EDGE_TYPE = {(">", "-"): "<-", ("o", "-"): "o-", (">", "o"): "<o", (">", ">"): "<>"}
 
     def __init__(
@@ -305,7 +306,9 @@ class _CoreGraph(nx.MultiGraph, _GraphAlgorithms, _GraphRolesMixin, _GraphPlotti
         """
         self._validate_edges(edge_list=[(u, v, edge_type)])
 
-        # A pair of nodes can have at most one edge of a given type.
+        # A pair of nodes can have at most one edge, or one edge of each type if parallel edges are supported.
+        if not self.SUPPORTS_PARALLEL_EDGES and self.has_edge(u=u, v=v):
+            raise ValueError(f"{self.__class__.__name__} already has an edge between {u} and {v}.")
         if self.has_edge(u, v, edge_type):
             raise ValueError(f"Edge ({u}, {v}) of type '{edge_type}' already exists in {self.__class__.__name__}.")
 

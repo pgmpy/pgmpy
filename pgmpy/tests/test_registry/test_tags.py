@@ -1,6 +1,7 @@
 import pytest
 from skbase.lookup import all_objects
 
+from pgmpy.base import PAG
 from pgmpy.causal_discovery._base import BaseCausalDiscovery
 from pgmpy.causal_discovery.bivariate_scores import BaseBivariateScore
 from pgmpy.ci_tests import BaseCITest
@@ -53,6 +54,7 @@ def test_object_names_are_unique(object_type):
 def test_check_tag_is_valid():
     check_tag_is_valid("assumption:linearity", False)
     check_tag_is_valid("default_for", None)
+    check_tag_is_valid("supported_graph_types", [PAG])
     with pytest.raises(KeyError):
         check_tag_is_valid("not_a_tag", True)
     with pytest.raises(ValueError, match="must be a bool"):

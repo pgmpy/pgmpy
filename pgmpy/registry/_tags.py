@@ -27,7 +27,7 @@ import sys
 import pandas as pd
 from skbase.base import BaseObject
 
-from pgmpy.base import ADMG, DAG, MAG, PDAG
+from pgmpy.base import ADMG, DAG, MAG, PAG, PDAG
 from pgmpy.models import DiscreteBayesianNetwork, DiscreteMarkovNetwork, LinearGaussianBayesianNetwork, SEMGraph
 
 OBJECT_TYPES = [
@@ -49,6 +49,7 @@ GRAPH_TYPES = [
     DAG,
     PDAG,
     MAG,
+    PAG,
     ADMG,
     DiscreteBayesianNetwork,
     DiscreteMarkovNetwork,
