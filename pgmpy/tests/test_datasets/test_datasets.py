@@ -14,6 +14,7 @@ ALL_DATASETS = [
     "angrist_krueger_qob",
     "algerian_forest",
     "apple_watch_fitbit",
+    "arabidopsis_isoprenoid",
     "auto_mpg",
     "blue_driver",
     "boston_housing",
@@ -74,7 +75,7 @@ def test_list_datasets():
 
 
 def test_load_dataset():
-    for dataset_name in ["sachs_discrete"]:
+    for dataset_name in ["arabidopsis_isoprenoid", "sachs_discrete"]:
         dataset = load_dataset(dataset_name)
         assert dataset.name == dataset_name
         assert dataset.data.shape == (
@@ -96,6 +97,12 @@ def test_load_dataset():
 
         if dataset.tags["has_missing_data"]:
             assert dataset.data.isna().any().any()
+
+    # Values from Additional data file 1 of Wille et al. (2004).
+    data = load_dataset("arabidopsis_isoprenoid").data
+    assert data.loc[0, "AACT1"] == 729.4
+    assert data.loc[49, "DXPS2"] == 9540.9
+    assert data.loc[117, "UPPS1"] == 466.1
 
     assert "sachs_mixed" in list_datasets(has_expert_knowledge=True)
     proteins = SachsMixed.load_expert_knowledge().temporal_order[1]
