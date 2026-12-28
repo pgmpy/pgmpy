@@ -4,6 +4,8 @@ from .MAG import MAG
 from .PAG import PAG
 from .PDAG import PDAG
 from .SimpleCausalModel import SimpleCausalModel
+from .TimeseriesDAG import TimeseriesDAG
+from .TimeseriesPDAG import TimeseriesPDAG
 from .UndirectedGraph import UndirectedGraph
 
 __all__ = [
@@ -14,4 +16,6 @@ __all__ = [
     "MAG",
     "PAG",
     "SimpleCausalModel",
+    "TimeseriesDAG", 
+    "TimeseriesPDAG",
 ]
