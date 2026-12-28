@@ -429,6 +429,7 @@ class WeakCI(BaseCITest):
 
     def run_test(self, X, Y, Z):
         self.statistic_ = 0.01
+        self.effect_size_ = 0.01
         self.p_value_ = 0.9
         return (0.01, 0.9)
 
@@ -440,6 +441,7 @@ class StrongCI(BaseCITest):
 
     def run_test(self, X, Y, Z):
         self.statistic_ = 0.5
+        self.effect_size_ = 0.5
         self.p_value_ = 0.001
         return (0.5, 0.001)
 
@@ -452,10 +454,12 @@ class MockCI(BaseCITest):
     def run_test(self, X, Y, Z):
         if {X, Y} == {"A", "B"}:
             self.statistic_ = 0.01
+            self.effect_size_ = 0.01
             self.p_value_ = 0.9
             return (self.statistic_, self.p_value_)
         else:
             self.statistic_ = 0.5
+            self.effect_size_ = 0.5
             self.p_value_ = 0.001
             return (self.statistic_, self.p_value_)
 
@@ -594,19 +598,17 @@ class TestBreakCycle:
 # --- pairwise_estimator tests ---
 
 
-def test_pairwise_estimator():
-    """ExpertInLoop orients edges by fitting a pairwise estimator."""
+@pytest.mark.parametrize("sign", [1, -1])
+def test_pairwise_estimator(sign):
+    """ExpertInLoop orients edges by fitting a pairwise estimator, for positive and negative associations."""
     rng = np.random.default_rng(42)
     n = 500
-    a = rng.integers(0, 2, n)
-    b = a ^ (rng.random(n) < 0.1).astype(int)
-    c = b ^ (rng.random(n) < 0.1).astype(int)
-    data = pd.DataFrame({"A": a, "B": b, "C": c}, dtype="category")
+    a = rng.normal(size=n)
+    b = sign * a + rng.normal(size=n)
+    c = sign * b + rng.normal(size=n)
+    data = pd.DataFrame({"A": a, "B": b, "C": c})
 
-    est = ExpertInLoop(pairwise_estimator=AlphabeticalPairwise(), effect_size_threshold=0.01, show_progress=False)
+    est = ExpertInLoop(pairwise_estimator=AlphabeticalPairwise(), ci_test="pearsonr", show_progress=False)
     est.fit(data)
 
-    assert nx.is_directed_acyclic_graph(est.causal_graph_)
-    assert est.causal_graph_.number_of_edges() > 0
-    for u, v in est.causal_graph_.edges():
-        assert str(u) < str(v)
+    assert set(est.causal_graph_.edges()) == {("A", "B"), ("B", "C")}

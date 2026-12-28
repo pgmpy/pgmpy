@@ -2,17 +2,11 @@ import numpy as np
 import numpy.testing as np_test
 import pandas as pd
 import pytest
-from skbase.utils.dependencies import _check_soft_dependencies
 
 from pgmpy.base import DAG
 from pgmpy.factors.discrete import TabularCPD
 from pgmpy.inference.CausalInference import CausalInference
 from pgmpy.models import DiscreteBayesianNetwork, SEMGraph
-
-requires_statsmodels = pytest.mark.skipif(
-    not _check_soft_dependencies("statsmodels>=0.14.5", severity="none"),
-    reason="statsmodels is required for this test",
-)
 
 np.random.seed(42)
 
@@ -901,6 +895,26 @@ def _get_iv_model():
     return example_model
 
 
+def _get_chain_model():
+    chain_model = DiscreteBayesianNetwork(ebunch=[("X1", "Z"), ("Z", "X2"), ("Z", "Y"), ("X2", "Y")])
+    cpd_x1 = TabularCPD(variable="X1", variable_card=2, values=[[0.4], [0.6]])
+    cpd_z = TabularCPD(
+        variable="Z", variable_card=2, values=[[0.8, 0.2], [0.2, 0.8]], evidence=["X1"], evidence_card=[2]
+    )
+    cpd_x2 = TabularCPD(
+        variable="X2", variable_card=2, values=[[0.7, 0.3], [0.3, 0.7]], evidence=["Z"], evidence_card=[2]
+    )
+    cpd_y = TabularCPD(
+        variable="Y",
+        variable_card=2,
+        values=[[0.9, 0.4, 0.6, 0.1], [0.1, 0.6, 0.4, 0.9]],
+        evidence=["Z", "X2"],
+        evidence_card=[2, 2],
+    )
+    chain_model.add_cpds(cpd_x1, cpd_z, cpd_x2, cpd_y)
+    return chain_model
+
+
 @pytest.fixture
 def do_query_setup():
     simpson_model = _get_simpson_model()
@@ -916,13 +930,16 @@ def do_query_setup():
         "simp_infer": simp_infer,
         "example_infer": example_infer,
         "iv_infer": iv_infer,
+        "chain_infer": CausalInference(model=_get_chain_model()),
     }
 
 
 class TestDoQuery:
     def test_query(self, do_query_setup):
         simp_infer = do_query_setup["simp_infer"]
+        example_infer = do_query_setup["example_infer"]
         iv_infer = do_query_setup["iv_infer"]
+        chain_infer = do_query_setup["chain_infer"]
 
         for algo in ["ve", "bp"]:
             # Simpson model queries
@@ -956,6 +973,20 @@ class TestDoQuery:
 
             query3 = iv_infer.query(["Y"], do={"X": 1}, adjustment_set={"U"})
             np_test.assert_array_almost_equal(query3.values, np.array([0.77, 0.23]))
+
+            for infer, variable, do, expected in [
+                (simp_infer, "C", {"S": "m", "T": 1}, [0.4, 0.6]),
+                (simp_infer, "C", {"S": "f", "T": 1}, [0.8, 0.2]),
+                (chain_infer, "Y", {"X1": 1, "X2": 1}, [0.16, 0.84]),
+                (chain_infer, "Y", {"X1": 0, "X2": 1}, [0.34, 0.66]),
+            ]:
+                query = infer.query(variables=[variable], do=do, inference_algo=algo)
+                np_test.assert_array_almost_equal(query.values, np.array(expected))
+
+            query = example_infer.query(variables=["Y"], do={"X": 1}, evidence={"W": 1}, inference_algo=algo)
+            np_test.assert_array_almost_equal(query.values, np.array([0.8, 0.2]))
+            query = example_infer.query(variables=["W"], do={"X": 1}, evidence={"Y": 1}, inference_algo=algo)
+            np_test.assert_array_almost_equal(query.values, np.array([19 / 23, 4 / 23]))
 
     def test_adjustment_query(self, do_query_setup):
         example_infer = do_query_setup["example_infer"]
@@ -1085,7 +1116,6 @@ class TestDoQuery:
 
 
 class TestEstimator:
-    @requires_statsmodels
     def test_create_estimator(self):
         game1 = DiscreteBayesianNetwork([("X", "A"), ("A", "Y"), ("A", "B")])
         data = pd.DataFrame(np.random.randint(2, size=(1000, 4)), columns=["X", "A", "B", "Y"])
@@ -1093,7 +1123,6 @@ class TestEstimator:
         ate = inference.estimate_ate("X", "Y", data=data, estimator_type="linear")
         assert round(ate - 0, 1) == 0
 
-    @requires_statsmodels
     def test_estimate_frontdoor(self):
         model = DiscreteBayesianNetwork([("X", "Z"), ("Z", "Y"), ("U", "X"), ("U", "Y")], latents=["U"])
         U = np.random.randn(10000)
@@ -1119,7 +1148,6 @@ class TestEstimator:
         with pytest.raises(ValueError):
             infer.estimate_ate("X", "Y", data)
 
-    @requires_statsmodels
     def test_estimate_multiple_paths(self):
         model = DiscreteBayesianNetwork(
             [("X", "Z"), ("U", "X"), ("U", "Y"), ("Z", "Y"), ("X", "P1"), ("P1", "Y")],

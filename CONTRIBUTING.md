@@ -148,25 +148,6 @@ Every new function or bug fix must include tests:
 - **Tests run offline.** `pgmpy/tests/conftest.py` serves Hugging Face Hub downloads from `pgmpy/tests/test_data/`, so if
   you add a dataset or example model, commit its fixture file there.
 
-## AI Usage Policy
-
-We welcome thoughtful use of AI coding tools (Copilot, ChatGPT, Claude, Cursor, etc.) as development aids. That said, every contributor is fully responsible for the code they submit, regardless of how it was produced. Additionally, we expect the contributor to **fully disclose** the tool used and how it was used.
-
-**Guidelines:**
-
-- **You must be able to explain and defend every line of your contribution.** If you cannot walk a reviewer through your changes, you do not understand the changes well enough, and your PR is not ready.
-- **Disclose any AI usage.** If AI generated any part of your PR, fill in the LLM usage questionnaire in the PR template.
-- **Test thoroughly.** AI-generated code often introduces subtle edge-case bugs. Do not rely on the AI tool to verify correctness. Think of your own edge cases for tests.
-- **Follow project conventions.** Changes that ignore pgmpy's existing patterns are a common sign of unreviewed AI output. Go through your changes before asking for a review.
-- **Keep conversations human.** Use AI tools to help you understand issues and feedback, but write issues, comments, and responses in your own words. Do not copy and paste AI-generated text.
-
-Misrepresenting AI tool usage in your contributions is a **violation** of our policy and may result in a **permanent ban** from contributing to the repository.
-
-### Agent instructions
-
-pgmpy includes instructions for AI coding agents: [`AGENTS.md`](AGENTS.md) for the whole repository, and task-specific skills in [`.agents/skills/`](.agents/skills/) in the [Agent Skills](https://agentskills.io) format. Nothing needs installing: agents that support these formats load them when run inside your clone, though some load project skills only after you mark the folder as trusted. If your agent reads instructions or skills only from its own files or directory, link those to `AGENTS.md` and `.agents/skills/`, and don't commit the links. Agent
-instructions don't change the guidelines above: you are still responsible for every line you submit.
-
 ## Documentation
 
 Documentation is built with Sphinx. To build docs locally, follow the steps in our [Maintenance Guide — Building Docs](https://github.com/pgmpy/pgmpy/wiki/Maintenance-Guide#building-docs).
