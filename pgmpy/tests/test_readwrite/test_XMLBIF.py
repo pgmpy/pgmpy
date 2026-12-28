@@ -233,6 +233,31 @@ class TestXMLBIFReaderMethods:
 
         assert result == expected_fixed
 
+    @pytest.mark.parametrize(
+        ("state_name", "expected_fixed"),
+        [
+            ("a b", "a_b"),
+            ("a\tb", "a_b"),
+            ("a \t b", "a_b"),
+            ("a-b", "a_b"),
+        ],
+    )
+    def test_make_valid_state_name_sanitizes_whitespace_and_special_runs(self, state_name, expected_fixed):
+        model = DiscreteBayesianNetwork()
+        writer = XMLBIFWriter(model)
+
+        with pytest.warns(UserWarning, match="was changed"):
+            result = writer._make_valid_state_name(state_name)
+
+        assert result == expected_fixed
+
+    def test_make_valid_state_name_empty_raises_value_error(self):
+        model = DiscreteBayesianNetwork()
+        writer = XMLBIFWriter(model)
+
+        with pytest.raises(ValueError, match="empty"):
+            writer._make_valid_state_name("")
+
 
 class TestXMLBIFReaderMethodsFile:
     @pytest.fixture
