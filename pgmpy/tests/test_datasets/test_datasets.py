@@ -225,6 +225,54 @@ def test_coat_tags():
         assert dataset_class.ordinal_variables == {"rating": [1, 2, 3, 4, 5]}
 
 
+def test_coat_load():
+    expected_columns = [
+        "user_gender",
+        "user_age",
+        "user_location",
+        "user_fashioninterest",
+        "item_gender",
+        "item_jackettype",
+        "item_color",
+        "item_onfrontpage",
+        "rating",
+    ]
+
+    dataset = load_dataset("coat_self_selected")
+    assert list(dataset.data.columns) == expected_columns
+    assert len(dataset.data) == 6
+    expected = [
+        ["women", "20-30", "urban", "very", "men", "bomber", "black", "yes", 3],
+        ["women", "20-30", "urban", "very", "men", "packable", "gray", "no", 4],
+        ["men", "30-40", "rural", "moderately", "women", "trench", "navy", "no", 2],
+        ["men", "30-40", "rural", "moderately", "women", "rain", "red", "yes", 5],
+        ["men", "over 60", "suburban", "not at all", "men", "bomber", "black", "yes", 1],
+        ["men", "over 60", "suburban", "not at all", "women", "trench", "navy", "no", 4],
+    ]
+    actual = dataset.data.astype(object).values.tolist()
+    assert actual == expected
+
+    dataset = load_dataset("coat_randomized")
+    assert list(dataset.data.columns) == expected_columns
+    assert len(dataset.data) == 5
+    expected = [
+        ["women", "20-30", "urban", "very", "women", "trench", "navy", "no", 4],
+        ["women", "20-30", "urban", "very", "women", "rain", "red", "yes", 2],
+        ["men", "30-40", "rural", "moderately", "men", "bomber", "black", "yes", 3],
+        ["men", "30-40", "rural", "moderately", "men", "packable", "gray", "no", 1],
+        ["men", "over 60", "suburban", "not at all", "women", "trench", "navy", "no", 5],
+    ]
+    actual = dataset.data.astype(object).values.tolist()
+    assert actual == expected
+
+    # n_samples subsamples the fixture and a fixed rng is reproducible.
+    sub1 = load_dataset("coat_self_selected", n_samples=3, rng=42)
+    sub2 = load_dataset("coat_self_selected", n_samples=3, rng=42)
+    assert sub1.data.shape == (3, 9)
+    pd.testing.assert_frame_equal(sub1.data, sub2.data)
+    assert load_dataset("coat_randomized", n_samples=2, rng=7).data.shape == (2, 9)
+
+
 def test_invalid_input():
     with pytest.raises(ValueError):
         load_dataset("non_existent_dataset")

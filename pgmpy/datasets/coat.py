@@ -117,8 +117,8 @@ class CoatSelfSelected(BaseDataset):
     ordinal_variables = {"rating": [1, 2, 3, 4, 5]}
 
     @classmethod
-    def load_dataframe(cls) -> pd.DataFrame:
-        return _load_coat_dataframe(cls)
+    def load_dataframe(cls, n_samples=None, *, rng=None) -> pd.DataFrame:
+        return cls._subsample(_load_coat_dataframe(cls), n_samples=n_samples, rng=rng)
 
 
 class CoatRandomized(BaseDataset):
@@ -159,5 +159,5 @@ class CoatRandomized(BaseDataset):
     ordinal_variables = {"rating": [1, 2, 3, 4, 5]}
 
     @classmethod
-    def load_dataframe(cls) -> pd.DataFrame:
-        return _load_coat_dataframe(cls)
+    def load_dataframe(cls, n_samples=None, *, rng=None) -> pd.DataFrame:
+        return cls._subsample(_load_coat_dataframe(cls), n_samples=n_samples, rng=rng)
