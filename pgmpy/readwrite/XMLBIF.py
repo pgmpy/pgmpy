@@ -441,9 +441,14 @@ class XMLBIFWriter(BaseWriter):
         are replaced with a single underscore.
         """
         s = str(state_name)
-        s_fixed = pp.CharsNotIn(pp.alphanums + "_").set_parse_action(pp.replace_with("_")).transform_string(s)
-        if not s_fixed[0].isalpha():
-            s_fixed = s_fixed
+        s_fixed = (
+            pp.CharsNotIn(pp.alphanums + "_")
+            .set_whitespace_chars("")
+            .set_parse_action(pp.replace_with("_"))
+            .transform_string(s)
+        )
+        if not s_fixed:
+            raise ValueError("State name cannot be empty.")
 
         if s != s_fixed:
             var_name = getattr(self, "variable_name", "unknown")
