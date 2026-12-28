@@ -125,6 +125,22 @@ class CoatSelfSelected(BaseDataset):
 
     @classmethod
     def load_dataframe(cls, n_samples=None, *, rng=None) -> pd.DataFrame:
+        """
+        Fetches and decodes the Coat self-selected ratings as a table with one row per rated
+        (user, item) pair.
+
+        Parameters
+        ----------
+        n_samples : int, optional
+            If provided, return a random subsample of this size. Capped at the dataset size.
+        rng : int, numpy.random.Generator, or None, default None
+            Source of randomness, passed to ``numpy.random.default_rng``.
+
+        Returns
+        -------
+        pandas.DataFrame
+            The data columns of the dataset.
+        """
         return cls._subsample(_load_coat_dataframe(cls), n_samples=n_samples, rng=rng)
 
 
@@ -167,4 +183,20 @@ class CoatRandomized(BaseDataset):
 
     @classmethod
     def load_dataframe(cls, n_samples=None, *, rng=None) -> pd.DataFrame:
+        """
+        Fetches and decodes the Coat randomized ratings as a table with one row per rated
+        (user, item) pair.
+
+        Parameters
+        ----------
+        n_samples : int, optional
+            If provided, return a random subsample of this size. Capped at the dataset size.
+        rng : int, numpy.random.Generator, or None, default None
+            Source of randomness, passed to ``numpy.random.default_rng``.
+
+        Returns
+        -------
+        pandas.DataFrame
+            The data columns of the dataset.
+        """
         return cls._subsample(_load_coat_dataframe(cls), n_samples=n_samples, rng=rng)
