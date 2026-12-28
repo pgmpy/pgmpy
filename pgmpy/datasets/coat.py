@@ -75,7 +75,14 @@ def _load_coat_dataframe(dataset_class) -> pd.DataFrame:
     rows = []
     for user, item in zip(*ratings.nonzero()):
         rows.append({**users[user], **items[item], "rating": int(ratings[user, item])})
-    return pd.DataFrame(rows, columns=DATA_COLUMNS)
+    df = pd.DataFrame(rows, columns=DATA_COLUMNS)
+
+    for col in dataset_class.categorical_variables:
+        df[col] = df[col].astype("category")
+    for col, order in dataset_class.ordinal_variables.items():
+        df[col] = df[col].astype(pd.CategoricalDtype(categories=order, ordered=True))
+
+    return df
 
 
 class CoatSelfSelected(BaseDataset):
