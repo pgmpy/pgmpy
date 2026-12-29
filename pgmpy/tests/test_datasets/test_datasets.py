@@ -1,9 +1,12 @@
+import gzip
+
 import pandas as pd
 import pytest
 
 from pgmpy.base import DAG
 from pgmpy.causal_discovery import ExpertKnowledge
 from pgmpy.datasets import list_datasets, load_dataset
+from pgmpy.datasets.norman_k562 import NormanK562
 from pgmpy.datasets.sachs import SachsMixed
 
 ALL_DATASETS = [
@@ -35,6 +38,7 @@ ALL_DATASETS = [
     "iq_brain_size",
     "lead",
     "myocardial_infarction",
+    "norman_k562",
     "pima_diabetes",
     "pittsburgh_bridges",
     "population_threshold_rdd_italy",
@@ -185,6 +189,27 @@ def test_population_threshold_rdd_italy_tags():
     assert tags["is_simulated"] is False
     assert PopulationThresholdRDDItaly.categorical_variables == ["macro_area"]
     assert PopulationThresholdRDDItaly.missing_values_marker == "NA"
+
+
+def test_norman_k562(monkeypatch):
+    labels = ["control", "KLF1", "BAK1", "KLF1_BAK1"]
+    table = pd.DataFrame({"BAK1": [0.0, 0.5, 1.5, 2.5], "KLF1": [0.25, 3.0, 0.0, 4.0], "intervention": labels})
+    raw = gzip.compress(table.to_csv(sep="\t", index=False).encode())
+    monkeypatch.setattr(NormanK562, "_get_raw_data", lambda filename: raw)
+
+    assert "norman_k562" in list_datasets(is_interventional=True, is_continuous=True, has_ground_truth=False)
+
+    # The labels, including pairs and controls, are kept apart from the expression columns.
+    dataset = load_dataset("norman_k562")
+    pd.testing.assert_frame_equal(dataset.data, table[["BAK1", "KLF1"]])
+    assert dataset.interventions["intervention"].tolist() == labels
+    assert dataset.interventions["intervention"].dtype == "category"
+    assert dataset.ground_truth is None
+
+    # Subsampling selects the same rows from the data and the interventions.
+    sampled = load_dataset("norman_k562", n_samples=3, rng=42)
+    rows = pd.concat([sampled.data, sampled.interventions.astype(str)], axis=1)
+    assert len(rows.merge(table)) == 3
 
 
 def test_invalid_input():
