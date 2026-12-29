@@ -5,6 +5,7 @@ import numpy as np
 import numpy.testing as np_test
 import pandas as pd
 import pytest
+from scipy.stats import norm
 
 from pgmpy.example_models import load_model
 from pgmpy.factors.continuous import LinearGaussianCPD
@@ -125,6 +126,28 @@ class TestLGBNMethods:
             np.array([[16.0, 8.0, -8.0], [8.0, 20.0, -20.0], [-8.0, -20.0, 29.0]]),
             decimal=3,
         )
+
+    @pytest.mark.parametrize("scale", [1e-5, 1.2e-4, 1e3])
+    def test_joint_gaussian_scale_invariance(self, scale):
+        # `y = 2 * x + noise` with both variables expressed in units of size `scale`.
+        model = LinearGaussianBayesianNetwork([("x", "y")])
+        model.add_cpds(
+            LinearGaussianCPD("x", [scale], scale),
+            LinearGaussianCPD("y", [0, 2], scale, ["x"]),
+        )
+
+        mean, cov = model.to_joint_gaussian()
+        np_test.assert_allclose(mean, scale * np.array([1, 2]))
+        np_test.assert_allclose(cov, scale**2 * np.array([[1, 2], [2, 5]]))
+        np_test.assert_array_equal(cov, cov.T)
+
+        _, mean_cond, cov_cond = model.predict_probability(pd.DataFrame({"x": [3 * scale]}))
+        np_test.assert_allclose(mean_cond, [[6 * scale]])
+        np_test.assert_allclose(cov_cond, [[scale**2]])
+
+        df = model.simulate(n_samples=1000, rng=42)
+        expected_ll = norm.logpdf(df["x"], scale, scale).sum() + norm.logpdf(df["y"], 2 * df["x"], scale).sum()
+        np_test.assert_allclose(model.log_likelihood(df), expected_ll)
 
     def test_check_model(self):
         self.model.add_cpds(self.cpd1, self.cpd2, self.cpd3)

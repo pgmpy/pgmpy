@@ -90,12 +90,12 @@ class LinearGaussianBayesianNetwork(DAG):
     >>> pred = model.predict(df_missing)
     >>> list(pred.columns)
     ['x3']
-    >>> print(pred.values[:5])
-    [[11.44002506]
-     [13.55810512]
-     [ 9.17133321]
-     [ 6.65304283]
-     [ 4.12695995]]
+    >>> print(pred.values[:5].round(4))
+    [[11.44  ]
+     [13.5581]
+     [ 9.1713]
+     [ 6.653 ]
+     [ 4.127 ]]
     """
 
     def __init__(
@@ -346,8 +346,8 @@ class LinearGaussianBayesianNetwork(DAG):
         inv = np.linalg.inv(identity_matrix - B)
         implied_cov = inv.T @ omega @ inv
 
-        # Round because numerical errors can lead to non-symmetric cov matrix.
-        return mean.round(decimals=8), implied_cov.round(decimals=8)
+        # Symmetrize because numerical errors can lead to non-symmetric cov matrix.
+        return mean, (implied_cov + implied_cov.T) / 2
 
     def log_likelihood(self, data: pd.DataFrame) -> float:
         """
