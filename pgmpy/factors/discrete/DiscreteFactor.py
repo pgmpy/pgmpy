@@ -960,9 +960,9 @@ class DiscreteFactor(BaseFactor, StateNameMixin):
         )
 
     def __str__(self):
-        return self._str(phi_or_p="phi", tablefmt="grid")
+        return self._str(phi_or_p="phi")
 
-    def _str(self, phi_or_p="phi", tablefmt="grid", print_state_names=True):
+    def _str(self, phi_or_p="phi"):
         """
         Generate the string from `__str__` method.
 
@@ -971,8 +971,6 @@ class DiscreteFactor(BaseFactor, StateNameMixin):
         phi_or_p: 'phi' | 'p'
                 'phi': When used for Factors.
                   'p': When used for CPDs.
-        print_state_names: boolean
-                If True, the user defined state names are displayed.
         """
         string_header = list(map(str, self.scope()))
         string_header.append(f"{phi_or_p}({','.join(string_header)})")
@@ -980,19 +978,16 @@ class DiscreteFactor(BaseFactor, StateNameMixin):
         value_index = 0
         factor_table = []
         for prob in product(*[range(card) for card in self.cardinality]):
-            if self.state_names and print_state_names:
-                prob_list = [
-                    f"{list(self.variables)[i]}({self.state_names[list(self.variables)[i]][prob[i]]})"
-                    for i in range(len(self.variables))
-                ]
-            else:
-                prob_list = [f"{list(self.variables)[i]}_{prob[i]}" for i in range(len(self.variables))]
+            prob_list = [
+                f"{list(self.variables)[i]}({self.state_names[list(self.variables)[i]][prob[i]]})"
+                for i in range(len(self.variables))
+            ]
 
             prob_list.append(self.values.ravel()[value_index])
             factor_table.append(prob_list)
             value_index += 1
 
-        return tabulate(factor_table, headers=string_header, tablefmt=tablefmt, floatfmt=".4f")
+        return tabulate(factor_table, headers=string_header, tablefmt="grid", floatfmt=".4f")
 
     def __repr__(self):
         var_card = ", ".join([f"{var}:{card}" for var, card in zip(self.variables, self.cardinality)])

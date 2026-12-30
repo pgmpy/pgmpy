@@ -135,6 +135,6 @@ class RoysLargestRoot(_ResidualMixin, BaseCITest):
         # Clip to avoid division by zero if RLR is numerically 1.
         RLR_clipped = min(RLR, 1.0 - 1e-10)
         F_stat = (RLR_clipped / a) / ((1.0 - RLR_clipped) / n)
-        p_value = 1.0 - stats.f.cdf(F_stat, df1, df2)
+        p_value = stats.f.sf(F_stat, df1, df2)
 
         return _CITestResult(statistic=RLR, p_value=p_value, effect_size=RLR)

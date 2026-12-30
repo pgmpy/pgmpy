@@ -140,7 +140,7 @@ class PearsonrEquivalence(Pearsonr):
         # Step 4: TOST (Two One-Sided Tests)
         # Step 4.1: H0: rho <= -delta  vs  H1: rho > -delta
         z_score_lower = std_error_factor * (coeff + z_delta)
-        p_value_lower = 1 - special.ndtr(z_score_lower)
+        p_value_lower = special.ndtr(-z_score_lower)
 
         # Step 4.2: H0: rho >= delta   vs  H1: rho < delta
         z_score_upper = std_error_factor * (coeff - z_delta)
