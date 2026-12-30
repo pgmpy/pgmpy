@@ -158,12 +158,14 @@ class TestPDAG:
 
         edges = pdag.edges
         pairs = pdag.edges()
+        assert ("B", "A") in pairs
         pdag.orient_undirected_edge("B", "A", inplace=True)
         assert list(edges) == pdag.get_edges()
         assert list(pairs) == pdag.get_edges(data=False)
         assert ("B", "A", "->") in edges
         assert ("A", "B", "->") not in edges
-        assert list(pdag.edges(iter(["A"]))) == [("A", "C"), ("B", "A")]
+        assert list(pdag.edges(iter(["A"]))) == [("A", "C"), ("A", "B")]
+        assert pdag.edge_subgraph(edges).get_edges() == pdag.get_edges()
         assert sorted(pdag.get_edges(data=True)) == [
             ("A", "C", "->"),
             ("B", "A", "->"),

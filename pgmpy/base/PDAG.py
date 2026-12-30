@@ -47,9 +47,9 @@ class PDAG(_CoreGraph):
 
     >>> pdag = PDAG(edge_list=[(0, 1, "--"), (0, 2, "--")])
     >>> pdag.orient_undirected_edge(1, 0, inplace=True)
-    >>> pdag.edges
+    >>> print(pdag.edges)
     [(0, 2, '--'), (1, 0, '->')]
-    >>> pdag.edges()
+    >>> list(pdag.edges())
     [(0, 2), (1, 0)]
     """
 
