@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
 
+from copy import copy
+
 import networkx as nx
 import pytest
 from skbase.utils.dependencies import _check_soft_dependencies
@@ -918,6 +920,17 @@ class TestCoreGraph:
         assert list(graph.edges) == graph.get_edges()
         assert list(graph.edges()) == graph.get_edges(data=False)
 
+        # Opposite circle edges have distinct NetworkX keys but the same canonical type.
+        for forward, reverse in [("o-", "-o"), ("o>", "<o")]:
+            graph = _CoreGraph([("A", "B", forward), ("A", "B", reverse)])
+            assert graph.get_edges() == [("A", "B", forward), ("B", "A", forward)]
+            assert {key for _, _, key in graph.edges(keys=True)} == {forward, reverse}
+            assert graph.edge_subgraph(graph.edges) == graph
+            assert nx.edge_betweenness_centrality(graph) == {("A", "B", forward): 0.5, ("A", "B", reverse): 0.5}
+            graph.remove_edge("A", "B", forward)
+            assert list(graph.edges) == graph.get_edges() == graph.copy().get_edges() == [("B", "A", forward)]
+            assert graph.edges["B", "A", forward] == graph.edges["A", "B", 1]
+
         # edge_types filters the edges, matching on the canonical type ("->" also catches "<-")
         graph = _CoreGraph(edge_list=[("A", "B", "->"), ("C", "B", "<-"), ("B", "D", "<>"), ("D", "E", "--")])
         assert set(graph.get_edges(data=True, edge_types={"->"})) == {("A", "B", "->"), ("B", "C", "->")}
@@ -925,6 +938,17 @@ class TestCoreGraph:
         assert set(graph.get_edges(data=False, edge_types={"->"})) == {("A", "B"), ("B", "C")}
 
     def test_networkx_edge_view(self):
+        # Copying an edge dictionary must not reserve a numeric key on the original graph.
+        graph = ADMG([("A", "B", "->")])
+        edges = graph.get_edge_data("A", "B")
+        edges.copy()
+        other = copy(edges)
+        other["<>"] = {}
+        graph.add_edge("A", "B", "<>")
+        assert graph.edges["A", "B", 1] is graph.edges["A", "B", "<>"]
+        graph.remove_edge("A", "B", "->")
+        assert edges.copy()[1] is graph.edges["A", "B", 1]
+
         # The directed edge points against node insertion order. Both edges must use the same pair.
         graph = ADMG([("A", "B", "<>"), ("B", "A", "->")])
         assert graph.edge_subgraph(graph.edges).get_edges() == graph.get_edges()
