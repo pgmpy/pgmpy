@@ -203,6 +203,15 @@ class TestDAGCreation:
         assert not hasattr(knowledge, "forbidden_edges_")
         assert set(pdag.get_edges(data=True)) == {("X", "Z", "->"), ("Z", "W", "->"), ("Y", "U", "--")}
 
+        # W -> Z alone is possible, but together with X -> Z it would introduce a new collider.
+        reverse = ExpertKnowledge(required_edges=[("W", "Z")]).fit()
+        assert dag.to_pdag(reverse).directed_edges == {("W", "Z"), ("Z", "X")}
+        conflicting = ExpertKnowledge(required_edges=[("X", "Z"), ("W", "Z"), ("Y", "U")]).fit()
+        with pytest.warns(UserWarning, match="W->Z"):
+            pdag = dag.to_pdag(conflicting)
+        assert pdag.directed_edges == {("X", "Z"), ("Z", "W"), ("Y", "U")}
+        assert dag.is_iequivalent(pdag.to_dag())
+
     def test_to_pdag_single_edge(self):
         dag = DAG([("X", "Y")])
         pdag = dag.to_pdag()

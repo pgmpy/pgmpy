@@ -1074,7 +1074,8 @@ class DAG(_FileIOMixin, _GraphRolesMixin, nx.DiGraph):
         expert_knowledge : pgmpy.causal_discovery.ExpertKnowledge, optional
             Constraints used to orient the undirected edges of the CPDAG. If the object is unfitted, a copy is
             fitted without data. For a search space or root nodes, call ``fit(data)`` first.
-            Conflicting constraints are skipped with a warning.
+            Conflicting constraints are skipped with a warning. When requested directions conflict,
+            those already present in this DAG take precedence.
 
         Returns
         -------
@@ -1183,7 +1184,23 @@ class DAG(_FileIOMixin, _GraphRolesMixin, nx.DiGraph):
                 expert_knowledge = clone(expert_knowledge).fit()
             if expert_knowledge.required_edges_ or expert_knowledge.forbidden_edges_:
                 expert_knowledge.apply_to(pdag)
+                # Directions already in this DAG are jointly consistent. Defer reversals until Meek's
+                # rules have propagated those directions, so they cannot introduce a new collider.
+                reversals = [(v, u) for u, v, _ in undirected_edges if pdag.has_edge(v, u, "->")]
+                for u, v in reversals:
+                    pdag.replace_edge(u, v, old_type="->", new_type="--")
                 pdag.apply_meeks_rules(apply_r4=True, inplace=True)
+
+                for u, v in reversals:
+                    if pdag.has_edge(v, u, "->"):
+                        _warn_external(
+                            f"Cannot orient {u}->{v} within the DAG's equivalence class. "
+                            "The returned PDAG does not satisfy this constraint.",
+                            UserWarning,
+                        )
+                    elif pdag.has_edge(u, v, "--"):
+                        pdag.orient_undirected_edge(u, v, inplace=True)
+                        pdag.apply_meeks_rules(apply_r4=True, inplace=True)
         return pdag
 
     def to_admg(self) -> ADMG:
