@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING
 import networkx as nx
 import numpy as np
 import pandas as pd
+from sklearn.base import clone
 
 from pgmpy import logger
 from pgmpy.base._file_io import _FileIOMixin
@@ -1071,8 +1072,9 @@ class DAG(_FileIOMixin, _GraphRolesMixin, nx.DiGraph):
         Parameters
         ----------
         expert_knowledge : pgmpy.causal_discovery.ExpertKnowledge, optional
-            Fitted expert knowledge used to orient the undirected edges of the CPDAG. Knowledge that conflicts with
-            the CPDAG is not applied, and a warning is shown.
+            Constraints used to orient the undirected edges of the CPDAG. If the object is unfitted, a copy is
+            fitted without data. For a search space or root nodes, call ``fit(data)`` first.
+            Conflicting constraints are skipped with a warning.
 
         Returns
         -------
@@ -1177,7 +1179,11 @@ class DAG(_FileIOMixin, _GraphRolesMixin, nx.DiGraph):
 
         # Orient the edges given by the expert knowledge and propagate them with Meek's rules.
         if expert_knowledge is not None:
-            pdag = expert_knowledge.apply_to(pdag).apply_meeks_rules(apply_r4=True)
+            if not hasattr(expert_knowledge, "forbidden_edges_"):
+                expert_knowledge = clone(expert_knowledge).fit()
+            if expert_knowledge.required_edges_ or expert_knowledge.forbidden_edges_:
+                expert_knowledge.apply_to(pdag)
+                pdag.apply_meeks_rules(apply_r4=True, inplace=True)
         return pdag
 
     def to_admg(self) -> ADMG:

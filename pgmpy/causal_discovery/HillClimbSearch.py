@@ -268,8 +268,7 @@ class HillClimbSearch(_ScoreMixin, BaseCausalDiscovery):
         if self.return_type.lower() == "dag":
             self.causal_graph_ = current_model
         elif self.return_type.lower() in ("pdag", "cpdag"):
-            # Without expert knowledge, the CPDAG needs no further orientation.
-            self.causal_graph_ = current_model.to_pdag(None if self.expert_knowledge is None else expert_knowledge)
+            self.causal_graph_ = current_model.to_pdag(expert_knowledge=expert_knowledge)
         else:
             raise ValueError(f"return_type must be one of: dag, pdag, or cpdag. Got: {self.return_type}")
 

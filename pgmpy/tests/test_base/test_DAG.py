@@ -198,7 +198,9 @@ class TestDAGCreation:
         assert pdag.latents == set()
 
         # Expert knowledge orients X -> Z, and Meek's rules then orient Z -> W
-        pdag = dag.to_pdag(expert_knowledge=ExpertKnowledge(required_edges=[("X", "Z")]).fit())
+        knowledge = ExpertKnowledge(required_edges=[("X", "Z")])
+        pdag = dag.to_pdag(expert_knowledge=knowledge)
+        assert not hasattr(knowledge, "forbidden_edges_")
         assert set(pdag.get_edges(data=True)) == {("X", "Z", "->"), ("Z", "W", "->"), ("Y", "U", "--")}
 
     def test_to_pdag_single_edge(self):
