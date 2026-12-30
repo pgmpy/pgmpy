@@ -897,6 +897,12 @@ class TestCoreGraph:
             ]
         )
 
+        assert graph.edges == graph.get_edges()
+        assert list(graph.edges(keys=True)) == [("A", "B", 0), ("A", "B", 1), ("B", "C", 0)]
+        assert graph.edges["A", "B", "<>"] is graph.edges["A", "B", 1]
+        assert graph.edges["A", "B", 1] == {"A": ">", "B": ">"}
+        assert list(graph.edges.data(keys=True)) == list(graph.edges(keys=True, data=True))
+
         # reversed forms are returned in canonical orientation by flipping the node order:
         # "<-" -> "->", "-o" -> "o-", "<o" -> "o>"
         graph = _CoreGraph()
@@ -904,6 +910,8 @@ class TestCoreGraph:
         graph.add_edge("E", "D", "-o")  # really D o- E
         graph.add_edge("G", "F", "<o")  # really F o> G
         assert set(graph.get_edges(data=True)) == {("B", "C", "->"), ("D", "E", "o-"), ("F", "G", "o>")}
+        assert list(graph.edges) == graph.get_edges()
+        assert list(graph.edges()) == graph.get_edges(data=False)
 
         # edge_types filters the edges, matching on the canonical type ("->" also catches "<-")
         graph = _CoreGraph(edge_list=[("A", "B", "->"), ("C", "B", "<-"), ("B", "D", "<>"), ("D", "E", "--")])

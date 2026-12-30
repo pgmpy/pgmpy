@@ -1,5 +1,5 @@
 from collections import deque
-from collections.abc import Hashable, Iterable
+from collections.abc import Hashable, Iterable, Mapping, Set
 from itertools import combinations
 from typing import Any
 
@@ -9,6 +9,73 @@ import pandas as pd
 from pgmpy.base._algorithms import _GraphAlgorithms
 from pgmpy.base._mixin_roles import _GraphRolesMixin
 from pgmpy.base._plotting import _GraphPlotting
+
+
+class _EdgePairs:
+    """Live endpoint pairs for an optional selection of incident nodes."""
+
+    def __init__(self, graph, nbunch):
+        self._graph = graph
+        self._nodes = None if nbunch is None else set(graph.nbunch_iter(nbunch))
+
+    def __iter__(self):
+        for u, v in self._graph.get_edges(data=False):
+            if self._nodes is None or u in self._nodes or v in self._nodes:
+                yield u, v
+
+    def __len__(self):
+        return self._graph.number_of_edges() if self._nodes is None else sum(1 for _ in self)
+
+    def __repr__(self):
+        return repr(list(self))
+
+
+class _EdgeView(Set, Mapping):
+    """Live typed edges with NetworkX access to multiedge keys and attributes."""
+
+    def __init__(self, graph, nx_edges):
+        self._graph = graph
+        self._nx_edges = nx_edges
+
+    def __iter__(self):
+        return iter(self._graph.get_edges())
+
+    def __len__(self):
+        return len(self._nx_edges)
+
+    def __repr__(self):
+        return repr(self._graph.get_edges())
+
+    def __eq__(self, other):
+        if isinstance(other, list):
+            return self._graph.get_edges() == other
+        return super().__eq__(other)
+
+    @classmethod
+    def _from_iterable(cls, it):
+        return set(it)
+
+    def __contains__(self, edge):
+        if len(edge) == 3 and isinstance(edge[2], str):
+            return edge[2] in self._graph.SUPPORTED_EDGE_TYPES and self._graph.has_edge(*edge)
+        return edge in self._nx_edges
+
+    def __getitem__(self, edge):
+        if isinstance(edge, tuple) and len(edge) == 3 and isinstance(edge[2], str):
+            u, v, edge_type = edge
+            for markers in self._graph[u][v].values():
+                if self._graph._to_edge_type(u, v, markers) == edge_type:
+                    return markers
+            raise KeyError(edge)
+        return self._nx_edges[edge]
+
+    def __call__(self, nbunch=None, data=False, *, default=None, keys=False):
+        if data is False and not keys:
+            return _EdgePairs(self._graph, nbunch)
+        return self._nx_edges(nbunch, data, default=default, keys=keys)
+
+    def data(self, data=True, default=None, nbunch=None, keys=False):
+        return self(nbunch, data, default=default, keys=keys)
 
 
 class _CoreGraph(nx.MultiGraph, _GraphAlgorithms, _GraphRolesMixin, _GraphPlotting):
@@ -63,9 +130,7 @@ class _CoreGraph(nx.MultiGraph, _GraphAlgorithms, _GraphRolesMixin, _GraphPlotti
         o>  : {u: "o", v: ">"}      <o  : {u: ">", v: "o"}      oo  : {u: "o", v: "o"}
 
     ``_to_markers`` performs the ``edge_type`` to marker-dict conversion and ``_to_edge_type`` the inverse;
-    ``get_edges`` / ``get_edge_type`` use the latter to present edges back as string codes. The ``edges`` view
-    inherited from ``networkx`` only lists adjacent pairs, in an order that does not follow the markers, so code that
-    needs directions should use ``get_edges``.
+    ``get_edges`` / ``get_edge_type`` use the latter to present edges back as string codes.
 
     Examples
     --------
@@ -441,6 +506,15 @@ class _CoreGraph(nx.MultiGraph, _GraphAlgorithms, _GraphRolesMixin, _GraphPlotti
         self._validate_edges(edge_list=edge_list)
         for u, v, edge_type in edge_list:
             self.remove_edge(u, v, edge_type)
+
+    @property
+    def edges(self) -> _EdgeView:
+        """A live view of the ``(u, v, edge_type)`` triples returned by :meth:`get_edges`.
+
+        Call ``edges()`` for endpoint pairs in the same order. Calls with ``keys=True`` or ``data=True``
+        retain NetworkX's endpoint order and return multiedge keys or marker dictionaries, respectively.
+        """
+        return _EdgeView(self, super().edges)
 
     def get_edges(self, data: bool = True, edge_types: Iterable[str] | None = None) -> list[tuple[Any, ...]]:
         """
