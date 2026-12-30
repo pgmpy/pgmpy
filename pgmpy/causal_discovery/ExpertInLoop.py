@@ -201,16 +201,17 @@ class ExpertInLoop(BaseCausalDiscovery):
         pd.DataFrame
             The results with p-values and effect sizes of all the tests.
         """
+        parents = {node: dag.get_parents(node) for node in dag}
         cis = []
-        for u, v in combinations(list(dag.nodes()), 2):
-            u_parents = set(dag.get_parents(u))
-            v_parents = set(dag.get_parents(v))
+        for u, v in combinations(parents, 2):
+            u_parents = set(parents[u])
+            v_parents = set(parents[v])
 
             if v in u_parents:
-                u_parents -= {v}
+                u_parents.remove(v)
                 edge_present = True
             elif u in v_parents:
-                v_parents -= {u}
+                v_parents.remove(u)
                 edge_present = True
             else:
                 edge_present = False
@@ -327,9 +328,10 @@ class ExpertInLoop(BaseCausalDiscovery):
 
             # Step 3: Add edge between variables which have significant association
             # Step 3.1: Find edges that are not present in the DAG but have significant association
-            nonedge_effects = all_effects[all_effects.edge_present == False]
-            nonedge_effects = nonedge_effects[
-                (nonedge_effects.effect >= self.effect_size_threshold) & (nonedge_effects.p_val <= self.pval_threshold)
+            nonedge_effects = all_effects[
+                ~all_effects.edge_present.to_numpy()
+                & (all_effects.effect.to_numpy() >= self.effect_size_threshold)
+                & (all_effects.p_val.to_numpy() <= self.pval_threshold)
             ]
 
             # Step 3.2: Remove any blacklisted (fully excluded) pair, matching the unordered pair exactly.

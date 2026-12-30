@@ -398,6 +398,24 @@ def test_empty_graph():
     assert set(estimator.causal_graph_.nodes()) == {"A", "B"}
 
 
+def test_pair_conditioning_sets(fake_ci_estimator):
+    estimator, data = fake_ci_estimator
+    dag = DAG()
+    dag.add_nodes_from(data.columns)
+    dag.add_edges_from([("A", "B"), ("C", "B"), ("A", "D")])
+
+    effects = estimator._test_all(ci_test=WeakCI(data), dag=dag, data=data)
+
+    assert [(row.u, row.v, row.edge_present, set(row.z)) for row in effects.itertuples()] == [
+        ("A", "B", True, {"C"}),
+        ("A", "C", False, set()),
+        ("A", "D", True, set()),
+        ("B", "C", True, {"A"}),
+        ("B", "D", False, {"A", "C"}),
+        ("C", "D", False, {"A"}),
+    ]
+
+
 # --- _break_cycle unit tests ---
 
 
