@@ -295,6 +295,13 @@ def test_incomplete_temporal_order_raises(adult_data_small):
         estimator.fit(adult_data_small)
 
 
+def test_cyclic_required_edges_raise(adult_data_small):
+    knowledge = ExpertKnowledge(required_edges=[("Age", "Education"), ("Education", "Income"), ("Income", "Age")])
+    estimator = make_estimator().set_params(expert_knowledge=knowledge)
+    with pytest.raises(ValueError, match="required_edges.*cycle"):
+        estimator.fit(adult_data_small)
+
+
 def test_combined_expert_knowledge(adult_data_small):
     """Test combination of forbidden edges, required edges, and a complete temporal order."""
     expert_knowledge = ExpertKnowledge(
@@ -605,6 +612,7 @@ class TableCI(BaseCITest):
         return (self.statistic_, self.p_value_)
 
 
+@pytest.mark.filterwarnings("error::sklearn.exceptions.ConvergenceWarning")
 @pytest.mark.parametrize(
     ("effects", "conditional", "true_edges", "required_edges", "expected_edges", "converges"),
     [

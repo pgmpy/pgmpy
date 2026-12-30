@@ -55,7 +55,7 @@ class ExpertInLoop(BaseCausalDiscovery):
     expert_knowledge : ExpertKnowledge, default=None
         Expert knowledge about the causal structure. Can include:
         - forbidden_edges: Edges that should not be present in the final model
-        - required_edges: Edges that must be present in the final model
+        - required_edges: Edges that must be present in the final model and must not form a directed cycle
         - temporal_order: The temporal ordering of variables
 
         The expert knowledge is resolved with ``ExpertKnowledge.fit(data)``,
@@ -309,6 +309,8 @@ class ExpertInLoop(BaseCausalDiscovery):
         dag = DAG()
         dag.add_nodes_from(self.variables_)
         dag.add_edges_from(required_edges)
+        if required_edges and not nx.is_directed_acyclic_graph(dag):
+            raise ValueError("required_edges create a directed cycle.")
         self.ci_test_ = get_ci_test(test=self.ci_test, data=X)
 
         visited_states = set()
