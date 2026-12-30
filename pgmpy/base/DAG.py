@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING
 import networkx as nx
 import numpy as np
 import pandas as pd
+from sklearn.base import clone
 
 from pgmpy import logger
 from pgmpy.base._file_io import _FileIOMixin
@@ -19,7 +20,8 @@ from pgmpy.utils._random import _rename_to_rng
 from pgmpy.utils._warnings import _warn_external
 
 if TYPE_CHECKING:
-    from pgmpy.base import ADMG
+    from pgmpy.base import ADMG, PDAG
+    from pgmpy.causal_discovery import ExpertKnowledge
 
 
 class DAG(_FileIOMixin, _GraphRolesMixin, nx.DiGraph):
@@ -1062,15 +1064,24 @@ class DAG(_FileIOMixin, _GraphRolesMixin, nx.DiGraph):
         """
         return True
 
-    def to_pdag(self):
+    def to_pdag(self, expert_knowledge: ExpertKnowledge | None = None) -> PDAG:
         """
         Returns the CPDAG (Completed Partial DAG) of the DAG representing the equivalence class
         that the given DAG belongs to.
 
+        Parameters
+        ----------
+        expert_knowledge : pgmpy.causal_discovery.ExpertKnowledge, optional
+            Constraints used to orient the undirected edges of the CPDAG. If the object is unfitted, a copy is
+            fitted without data. For a search space or root nodes, call ``fit(data)`` first.
+            Conflicting constraints are skipped with a warning. When requested directions conflict,
+            those already present in this DAG take precedence.
+
         Returns
         -------
         CPDAG: pgmpy.base.PDAG
-            An instance of pgmpy.base.PDAG representing the CPDAG of the given DAG.
+            An instance of pgmpy.base.PDAG representing the CPDAG of the given DAG, with the edges implied by
+            `expert_knowledge` oriented if it is given.
 
         Examples
         --------
@@ -1166,6 +1177,30 @@ class DAG(_FileIOMixin, _GraphRolesMixin, nx.DiGraph):
         pdag.add_edges_from(undirected_edges)
         pdag.latents = self.latents
         pdag.add_nodes_from(self.nodes())
+
+        # Orient the edges given by the expert knowledge and propagate them with Meek's rules.
+        if expert_knowledge is not None:
+            if not hasattr(expert_knowledge, "forbidden_edges_"):
+                expert_knowledge = clone(expert_knowledge).fit()
+            if expert_knowledge.required_edges_ or expert_knowledge.forbidden_edges_:
+                expert_knowledge.apply_to(pdag)
+                # Directions already in this DAG are jointly consistent. Defer reversals until Meek's
+                # rules have propagated those directions, so they cannot introduce a new collider.
+                reversals = [(v, u) for u, v, _ in undirected_edges if pdag.has_edge(v, u, "->")]
+                for u, v in reversals:
+                    pdag.replace_edge(u, v, old_type="->", new_type="--")
+                pdag.apply_meeks_rules(apply_r4=True, inplace=True)
+
+                for u, v in reversals:
+                    if pdag.has_edge(v, u, "->"):
+                        _warn_external(
+                            f"Cannot orient {u}->{v} within the DAG's equivalence class. "
+                            "The returned PDAG does not satisfy this constraint.",
+                            UserWarning,
+                        )
+                    elif pdag.has_edge(u, v, "--"):
+                        pdag.orient_undirected_edge(u, v, inplace=True)
+                        pdag.apply_meeks_rules(apply_r4=True, inplace=True)
         return pdag
 
     def to_admg(self) -> ADMG:
