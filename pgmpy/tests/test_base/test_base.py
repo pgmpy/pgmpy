@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
 
+from copy import copy
+
+import networkx as nx
 import pytest
 from skbase.utils.dependencies import _check_soft_dependencies
 
@@ -132,9 +135,9 @@ class TestCoreGraph:
         graph = _CoreGraph(edge_list=edges)
 
         assert sorted(graph.edges(keys=True, data=True)) == [
-            ("A", "B", 0, {"A": "-", "B": "-"}),
-            ("A", "B", 1, {"A": "-", "B": "o"}),
-            ("B", "C", 0, {"B": ">", "C": ">"}),
+            ("A", "B", "--", {"A": "-", "B": "-"}),
+            ("B", "A", "o-", {"A": "-", "B": "o"}),
+            ("B", "C", "<>", {"B": ">", "C": ">"}),
         ]
         check_graph_status(graph, 3, 3, set(), set(), set(), {})
 
@@ -282,8 +285,8 @@ class TestCoreGraph:
         assert graph.has_edge("B", "C")
 
         assert sorted(graph.edges(keys=True, data=True)) == [
-            ("A", "C", 0, {"A": "-", "C": ">"}),
-            ("C", "B", 0, {"B": "-", "C": ">"}),
+            ("A", "C", "->", {"A": "-", "C": ">"}),
+            ("B", "C", "->", {"B": "-", "C": ">"}),
         ]
 
         check_graph_status(graph, 3, 2, set(), set(), set(), {})
@@ -297,8 +300,8 @@ class TestCoreGraph:
         assert graph.has_edge("C", "B")
 
         assert sorted(graph.edges(keys=True, data=True)) == [
-            ("A", "C", 0, {"A": "-", "C": "-"}),
-            ("C", "B", 0, {"B": "-", "C": "-"}),
+            ("A", "C", "--", {"A": "-", "C": "-"}),
+            ("C", "B", "--", {"B": "-", "C": "-"}),
         ]
 
         check_graph_status(graph, 3, 2, set(), set(), set(), {})
@@ -312,8 +315,8 @@ class TestCoreGraph:
         assert graph.has_edge("C", "B")
 
         assert sorted(graph.edges(keys=True, data=True)) == [
-            ("A", "C", 0, {"A": ">", "C": ">"}),
-            ("C", "B", 0, {"B": ">", "C": ">"}),
+            ("A", "C", "<>", {"A": ">", "C": ">"}),
+            ("C", "B", "<>", {"B": ">", "C": ">"}),
         ]
 
         check_graph_status(graph, 3, 2, set(), set(), set(), {})
@@ -330,11 +333,11 @@ class TestCoreGraph:
         assert graph.has_edge("C", "B")
 
         assert sorted(graph.edges(keys=True, data=True)) == [
-            ("A", "C", 0, {"A": "-", "C": "o"}),
-            ("C", "B", 0, {"B": "-", "C": "o"}),
-            ("D", "E", 0, {"D": "o", "E": ">"}),
-            ("E", "F", 0, {"F": "o", "E": ">"}),
-            ("G", "H", 0, {"G": "o", "H": "o"}),
+            ("C", "A", "o-", {"A": "-", "C": "o"}),
+            ("C", "B", "o-", {"B": "-", "C": "o"}),
+            ("D", "E", "o>", {"D": "o", "E": ">"}),
+            ("F", "E", "o>", {"F": "o", "E": ">"}),
+            ("G", "H", "oo", {"G": "o", "H": "o"}),
         ]
 
         check_graph_status(graph, 8, 5, set(), set(), set(), {})
@@ -349,10 +352,10 @@ class TestCoreGraph:
         assert graph.has_edge("A", "B")
 
         assert sorted(graph.edges(keys=True, data=True)) == [
-            ("A", "B", 0, {"A": "-", "B": ">"}),
-            ("A", "B", 1, {"A": ">", "B": ">"}),
-            ("A", "B", 2, {"A": "-", "B": "-"}),
-            ("A", "B", 3, {"A": "o", "B": "o"}),
+            ("A", "B", "--", {"A": "-", "B": "-"}),
+            ("A", "B", "->", {"A": "-", "B": ">"}),
+            ("A", "B", "<>", {"A": ">", "B": ">"}),
+            ("A", "B", "oo", {"A": "o", "B": "o"}),
         ]
 
         check_graph_status(graph, 2, 4, set(), set(), set(), {})
@@ -407,28 +410,28 @@ class TestCoreGraph:
         for edges, expected, node_count, edge_count in [
             (
                 [("A", "B", "->"), ("B", "C", "->")],
-                [("A", "B", 0, {"A": "-", "B": ">"}), ("B", "C", 0, {"B": "-", "C": ">"})],
+                [("A", "B", "->", {"A": "-", "B": ">"}), ("B", "C", "->", {"B": "-", "C": ">"})],
                 3,
                 2,
             ),
             (
                 [("A", "B", "--"), ("B", "C", "--")],
-                [("A", "B", 0, {"A": "-", "B": "-"}), ("B", "C", 0, {"B": "-", "C": "-"})],
+                [("A", "B", "--", {"A": "-", "B": "-"}), ("B", "C", "--", {"B": "-", "C": "-"})],
                 3,
                 2,
             ),
             (
                 [("A", "B", "<>"), ("B", "C", "<>")],
-                [("A", "B", 0, {"A": ">", "B": ">"}), ("B", "C", 0, {"B": ">", "C": ">"})],
+                [("A", "B", "<>", {"A": ">", "B": ">"}), ("B", "C", "<>", {"B": ">", "C": ">"})],
                 3,
                 2,
             ),
             (
                 [("A", "B", "-o"), ("B", "C", "o-"), ("C", "D", "oo")],
                 [
-                    ("A", "B", 0, {"A": "-", "B": "o"}),
-                    ("B", "C", 0, {"B": "o", "C": "-"}),
-                    ("C", "D", 0, {"C": "o", "D": "o"}),
+                    ("B", "A", "o-", {"A": "-", "B": "o"}),
+                    ("B", "C", "o-", {"B": "o", "C": "-"}),
+                    ("C", "D", "oo", {"C": "o", "D": "o"}),
                 ],
                 4,
                 3,
@@ -436,9 +439,9 @@ class TestCoreGraph:
             (
                 [("A", "B", "->"), ("B", "C", "--"), ("C", "D", "<>")],
                 [
-                    ("A", "B", 0, {"A": "-", "B": ">"}),
-                    ("B", "C", 0, {"B": "-", "C": "-"}),
-                    ("C", "D", 0, {"C": ">", "D": ">"}),
+                    ("A", "B", "->", {"A": "-", "B": ">"}),
+                    ("B", "C", "--", {"B": "-", "C": "-"}),
+                    ("C", "D", "<>", {"C": ">", "D": ">"}),
                 ],
                 4,
                 3,
@@ -446,9 +449,9 @@ class TestCoreGraph:
             (
                 [("A", "B", "->"), ("A", "B", "--"), ("A", "B", "oo")],
                 [
-                    ("A", "B", 0, {"A": "-", "B": ">"}),
-                    ("A", "B", 1, {"A": "-", "B": "-"}),
-                    ("A", "B", 2, {"A": "o", "B": "o"}),
+                    ("A", "B", "--", {"A": "-", "B": "-"}),
+                    ("A", "B", "->", {"A": "-", "B": ">"}),
+                    ("A", "B", "oo", {"A": "o", "B": "o"}),
                 ],
                 2,
                 3,
@@ -510,7 +513,7 @@ class TestCoreGraph:
         assert not graph.has_edge("A", "B", "--")
 
         assert sorted(graph.edges(keys=True, data=True)) == [
-            ("A", "B", 1, {"A": ">", "B": ">"}),
+            ("A", "B", "<>", {"A": ">", "B": ">"}),
         ]
 
         check_graph_status(graph, 2, 1, set(), set(), set(), {})
@@ -587,7 +590,10 @@ class TestCoreGraph:
         assert not graph.has_edge("A", "B", "->")
         assert graph.has_edge("A", "B", "<>")
         assert not graph.has_edge("A", "B", "--")
-        assert sorted(graph.edges(keys=True, data=True)) == [("A", "B", 1, {"A": ">", "B": ">"})]
+        assert sorted(graph.edges(keys=True, data=True)) == [("A", "B", "<>", {"A": ">", "B": ">"})]
+        assert graph.edges["A", "B", 1] == {"A": ">", "B": ">"}
+        with pytest.raises(KeyError):
+            graph.edges["A", "B", 0]
         check_graph_status(graph, 2, 1, set(), set(), set(), {})
 
         # fails: None node / 2-tuple / 4-tuple / same node / unsupported edge_type each raise, graph unchanged
@@ -897,6 +903,13 @@ class TestCoreGraph:
             ]
         )
 
+        assert graph.edges == graph.get_edges()
+        assert graph.edges & {("A", "B", 0)} == set()
+        assert list(graph.edges(keys=True)) == graph.get_edges()
+        assert graph.edges["A", "B", "<>"] is graph.edges["A", "B", 1]
+        assert graph.edges["A", "B", 1] == {"A": ">", "B": ">"}
+        assert list(graph.edges.data(keys=True)) == list(graph.edges(keys=True, data=True))
+
         # reversed forms are returned in canonical orientation by flipping the node order:
         # "<-" -> "->", "-o" -> "o-", "<o" -> "o>"
         graph = _CoreGraph()
@@ -904,12 +917,47 @@ class TestCoreGraph:
         graph.add_edge("E", "D", "-o")  # really D o- E
         graph.add_edge("G", "F", "<o")  # really F o> G
         assert set(graph.get_edges(data=True)) == {("B", "C", "->"), ("D", "E", "o-"), ("F", "G", "o>")}
+        assert list(graph.edges) == graph.get_edges()
+        assert list(graph.edges()) == graph.get_edges(data=False)
+
+        # Opposite circle edges have distinct NetworkX keys but the same canonical type.
+        for forward, reverse in [("o-", "-o"), ("o>", "<o")]:
+            graph = _CoreGraph([("A", "B", forward), ("A", "B", reverse)])
+            assert graph.get_edges() == [("A", "B", forward), ("B", "A", forward)]
+            assert {key for _, _, key in graph.edges(keys=True)} == {forward, reverse}
+            assert graph.edge_subgraph(graph.edges) == graph
+            assert nx.edge_betweenness_centrality(graph) == {("A", "B", forward): 0.5, ("A", "B", reverse): 0.5}
+            graph.remove_edge("A", "B", forward)
+            assert list(graph.edges) == graph.get_edges() == graph.copy().get_edges() == [("B", "A", forward)]
+            assert graph.edges["B", "A", forward] == graph.edges["A", "B", 1]
 
         # edge_types filters the edges, matching on the canonical type ("->" also catches "<-")
         graph = _CoreGraph(edge_list=[("A", "B", "->"), ("C", "B", "<-"), ("B", "D", "<>"), ("D", "E", "--")])
         assert set(graph.get_edges(data=True, edge_types={"->"})) == {("A", "B", "->"), ("B", "C", "->")}
         assert set(graph.get_edges(data=True, edge_types={"<>", "--"})) == {("B", "D", "<>"), ("D", "E", "--")}
         assert set(graph.get_edges(data=False, edge_types={"->"})) == {("A", "B"), ("B", "C")}
+
+    def test_networkx_edge_view(self):
+        # Copying an edge dictionary must not reserve a numeric key on the original graph.
+        graph = ADMG([("A", "B", "->")])
+        edges = graph.get_edge_data("A", "B")
+        edges.copy()
+        other = copy(edges)
+        other["<>"] = {}
+        graph.add_edge("A", "B", "<>")
+        assert graph.edges["A", "B", 1] is graph.edges["A", "B", "<>"]
+        graph.remove_edge("A", "B", "->")
+        assert edges.copy()[1] is graph.edges["A", "B", 1]
+
+        # The directed edge points against node insertion order. Both edges must use the same pair.
+        graph = ADMG([("A", "B", "<>"), ("B", "A", "->")])
+        assert graph.edge_subgraph(graph.edges).get_edges() == graph.get_edges()
+        assert nx.edge_betweenness_centrality(graph) == {("B", "A", "->"): 0.5, ("B", "A", "<>"): 0.5}
+        assert [(u, v, key) for u, v, key, _ in graph.edges(keys=True, data=True)] == list(graph.edges)
+        assert list(graph.copy().edges) == list(graph.edges)
+
+        pdag = PDAG([("A", "B", "--"), ("A", "C", "--"), ("B", "C", "--"), ("B", "D", "--")])
+        assert nx.voterank(pdag) == nx.voterank(nx.MultiGraph(pdag))
 
     def test_get_edge_type(self):
         # edge retrieval: directed, bidirected, partially-directed, circle, and reversed lookups

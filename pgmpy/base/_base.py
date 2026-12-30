@@ -8,6 +8,7 @@ import pandas as pd
 
 from pgmpy.base._algorithms import _GraphAlgorithms
 from pgmpy.base._mixin_roles import _GraphRolesMixin
+from pgmpy.base._networkx_views import _REVERSE_CIRCLE_KEYS, _EdgeKeyDict, _EdgeView
 from pgmpy.base._plotting import _GraphPlotting
 
 
@@ -62,8 +63,9 @@ class _CoreGraph(nx.MultiGraph, _GraphAlgorithms, _GraphRolesMixin, _GraphPlotti
         <>  : {u: ">", v: ">"}      o-  : {u: "o", v: "-"}      -o  : {u: "-", v: "o"}
         o>  : {u: "o", v: ">"}      <o  : {u: ">", v: "o"}      oo  : {u: "o", v: "o"}
 
-    ``_to_markers`` performs the ``edge_type`` to marker-dict conversion and ``_to_edge_type`` the inverse;
-    ``get_edges`` / ``get_edge_type`` use the latter to present edges back as string codes.
+    ``_to_markers`` converts an edge type to markers and ``_to_edge_type`` converts them back.
+    The NetworkX key is the edge type. For example, a directed edge and a bidirected edge
+    between the same nodes have the keys ``"->"`` and ``"<>"``, respectively.
 
     Examples
     --------
@@ -155,6 +157,8 @@ class _CoreGraph(nx.MultiGraph, _GraphAlgorithms, _GraphRolesMixin, _GraphPlotti
     SUPPORTS_LATENTS = True
     SUPPORTS_INVISIBLE_EDGES = True
     SUPPORTS_PARALLEL_EDGES = True
+    edge_key_dict_factory = _EdgeKeyDict
+    _CANONICAL_TYPES = {"<-": "->", "-o": "o-", "<o": "o>"}
     MARKERS_TO_EDGE_TYPE = {(">", "-"): "<-", ("o", "-"): "o-", (">", "o"): "<o", (">", ">"): "<>"}
 
     def __init__(
@@ -318,9 +322,16 @@ class _CoreGraph(nx.MultiGraph, _GraphAlgorithms, _GraphRolesMixin, _GraphPlotti
         if edge_type == "<-" and self.has_node(u) and self.has_node(v) and self.has_path(u, v, edge_types="->"):
             raise ValueError(f"Adding edge ({u}, {v}, '{edge_type}') would create a directed cycle.")
 
-        markers = self._to_markers(edge=(u, v, edge_type))
-        key = super().add_edge(u, v)
-        self.edges[u, v, key].update({u: markers[u], v: markers[v]})
+        self._add_typed_edge(u, v, edge_type)
+
+    def _add_typed_edge(self, u: Hashable, v: Hashable, edge_type: str) -> None:
+        """Insert a validated edge using its type as the NetworkX multiedge key."""
+        key = self._CANONICAL_TYPES.get(edge_type, edge_type)
+        if super().has_edge(u, v, key):
+            # The generic graph can hold both orientations of a circle edge.
+            key = _REVERSE_CIRCLE_KEYS[key]
+        super().add_edge(u, v, key=key)
+        self.get_edge_data(u, v, key).update(self._to_markers((u, v, edge_type)))
 
     def add_edges_from(
         self,
@@ -440,6 +451,18 @@ class _CoreGraph(nx.MultiGraph, _GraphAlgorithms, _GraphRolesMixin, _GraphPlotti
         for u, v, edge_type in edge_list:
             self.remove_edge(u, v, edge_type)
 
+    @property
+    def edges(self) -> _EdgeView:
+        """A live view of typed edges in the orientation returned by :meth:`get_edges`.
+
+        Call ``edges()`` for pairs in the same order. As in NetworkX, ``edges(node)`` lists the
+        requested node first. ``edges(keys=True)`` returns edge types instead of integer keys.
+        Both ``edges[u, v, edge_type]`` and the previous ``edges[u, v, index]`` look up attributes.
+        If a subclass allows opposite parallel circle edges, the second uses the reverse
+        spelling (e.g. ``-o``) so that NetworkX can distinguish the two keys.
+        """
+        return _EdgeView(self)
+
     def get_edges(self, data: bool = True, edge_types: Iterable[str] | None = None) -> list[tuple[Any, ...]]:
         """
         Retrieve all edges of the specified edge types.
@@ -473,18 +496,31 @@ class _CoreGraph(nx.MultiGraph, _GraphAlgorithms, _GraphRolesMixin, _GraphPlotti
         [('A', 'B', '->'), ('B', 'C', '->')]
 
         """
-        canonical = {"<-": "->", "-o": "o-", "<o": "o>"}
+        canonical = self._CANONICAL_TYPES
         if edge_types is not None:
             edge_types = {canonical.get(edge_type, edge_type) for edge_type in edge_types}
 
         edges = []
-        for u, v, markers in super().edges(data=True):
-            edge_type = self._to_edge_type(u, v, markers)
-            if edge_type in canonical:
-                u, v, edge_type = v, u, canonical[edge_type]
-            if edge_types is None or edge_type in edge_types:
-                edges.append((u, v, edge_type) if data else (u, v))
+        for u, v, key, _ in self._iter_keyed_edges():
+            if key in canonical:
+                u, v, key = v, u, canonical[key]
+            if edge_types is not None and key not in edge_types:
+                continue
+            edges.append((u, v, key) if data else (u, v))
         return edges
+
+    def _iter_keyed_edges(self):
+        """Yield edges in the orientation of their distinct NetworkX keys."""
+        for u, v, key, markers in super().edges(keys=True, data=True):
+            # NetworkX groups parallel edges by endpoint pair. Order a symmetric edge
+            # like the directed edge alongside it, even if the target was added first.
+            if self.SUPPORTS_PARALLEL_EDGES and key in ("<>", "--", "oo"):
+                directed = self.get_edge_data(u, v, "->")
+                if directed is not None and directed[u] == ">":
+                    u, v = v, u
+            elif self._to_edge_type(u, v, markers) != key:
+                u, v = v, u
+            yield u, v, key, markers
 
     def get_unique_edge_types(self) -> set[str]:
         """
@@ -840,8 +876,7 @@ class _CoreGraph(nx.MultiGraph, _GraphAlgorithms, _GraphRolesMixin, _GraphPlotti
         subgraph.add_nodes_from(node for node in self.nodes() if node in nodes)
         for u, v, edge_type in self.get_edges(data=True, edge_types=edge_types):
             if u in nodes and v in nodes:
-                key = nx.MultiGraph.add_edge(subgraph, u, v)
-                subgraph.edges[u, v, key].update(self._to_markers(edge=(u, v, edge_type)))
+                subgraph._add_typed_edge(u, v, edge_type)
 
         for role, variables in self.get_role_dict().items():
             retained = [node for node in variables if node in nodes]

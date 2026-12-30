@@ -44,6 +44,13 @@ class PDAG(_CoreGraph):
     [('A', 'B')]
     >>> pdag.latents
     {'A'}
+
+    >>> pdag = PDAG(edge_list=[(0, 1, "--"), (0, 2, "--")])
+    >>> pdag.orient_undirected_edge(1, 0, inplace=True)
+    >>> print(pdag.edges)
+    [(0, 2, '--'), (1, 0, '->')]
+    >>> list(pdag.edges())
+    [(0, 2), (1, 0)]
     """
 
     SUPPORTED_EDGE_TYPES = frozenset(["->", "<-", "--"])
