@@ -188,3 +188,32 @@ class TestNaiveBayesFit:
             self.model1.fit(values2)
         with pytest.raises(ValueError):
             self.model2.fit(values2, "A")
+
+    def test_fit_warm_start(self):
+        # Fitted update: prior P(A)=[0.5, 0.5], P(B|A)=[[0.5, 0.5], [0.5, 0.5]] with n_prev=4 (alpha=2 each).
+        # Update A=[0,0,0,0], B=[0,0,0,1] -> P(A)=[0.75, 0.25], P(B|A=0)=[(2+3)/8, (2+1)/8]=[0.625, 0.375]
+        nb = NaiveBayes(feature_vars=["B"], dependent_var="A")
+        nb.fit(pd.DataFrame({"A": [0, 0, 1, 1], "B": [0, 1, 0, 1]}))
+        df_update = pd.DataFrame({"A": [0, 0, 0, 0], "B": [0, 0, 0, 1], "Extra": [9, 9, 9, 9]})
+        nb.fit(df_update, warm_start=True, n_prev_samples=4)
+        assert "Extra" not in nb.nodes()
+        np.testing.assert_allclose(nb.get_cpds("A").values, [0.75, 0.25])
+        np.testing.assert_allclose(nb.get_cpds("B").values, [[0.625, 0.5], [0.375, 0.5]])
+
+        with pytest.raises(ValueError, match="conflicts with existing dependent variable"):
+            nb.fit(df_update, parent_node="B", warm_start=True)
+
+        # Unfitted NaiveBayes with warm_start=True initializes features and matches cold MLE
+        nb_unfitted = NaiveBayes(feature_vars=["B"], dependent_var="A")
+        nb_unfitted.fit(pd.DataFrame({"A": [0, 1, 0, 1], "B": [0, 1, 1, 1], "C": [1, 0, 1, 0]}), warm_start=True)
+        assert ("A", "C") in nb_unfitted.edges()
+        np.testing.assert_allclose(nb_unfitted.get_cpds("A").values, [0.5, 0.5])
+        np.testing.assert_allclose(nb_unfitted.get_cpds("C").values, [[0.0, 1.0], [1.0, 0.0]])
+
+        # Fitted root-only NaiveBayes (0 edges) preserves structure and updates P(A)=[(1+2)/4, 1/4]=[0.75, 0.25]
+        nb_root = NaiveBayes(dependent_var="A")
+        nb_root.fit(pd.DataFrame({"A": [0, 1]}))
+        nb_root.fit(pd.DataFrame({"A": [0, 0], "Extra": [1, 2]}), warm_start=True, n_prev_samples=2)
+        assert list(nb_root.edges()) == []
+        assert "Extra" not in nb_root.nodes()
+        np.testing.assert_allclose(nb_root.get_cpds("A").values, [0.75, 0.25])
