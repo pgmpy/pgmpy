@@ -258,13 +258,14 @@ class ExpertInLoop(BaseCausalDiscovery):
         temp_dag = dag.copy()
         temp_dag.add_edges_from([(u, v)])
         for cycle in nx.simple_cycles(temp_dag):
-            for x, y in zip(cycle, cycle[1:] + cycle[:1]):
-                if not ((x == u) and (y == v)):
-                    Z = set(cycle) - {x, y}
-                    ci_test.run_test(X=x, Y=y, Z=Z)
-                    if (ci_test.effect_size_ < effect_size_threshold) and (ci_test.p_value_ > pval_threshold):
-                        edges_to_remove.append((x, y))
-                        logger.info(f"Selected edge {x} -> {y} for removal to break the cycle.")
+            for x, y in nx.utils.pairwise(cycle, cyclic=True):
+                if (x, y) == (u, v):
+                    continue
+                Z = set(cycle) - {x, y}
+                ci_test.run_test(X=x, Y=y, Z=Z)
+                if (ci_test.effect_size_ < effect_size_threshold) and (ci_test.p_value_ > pval_threshold):
+                    edges_to_remove.append((x, y))
+                    logger.info(f"Selected edge {x} -> {y} for removal to break the cycle.")
 
         return edges_to_remove
 

@@ -547,10 +547,7 @@ class TestBreakCycle:
             pval_threshold=0.05,
         )
 
-        assert len(result) > 0
-        for edge in result:
-            assert edge in [("A", "B"), ("B", "C"), ("C", "D")]
-        assert ("D", "A") not in result
+        assert set(result) == set(dag.edges())
 
     def test_multiple_cycles(self, fake_ci_estimator):
         """A -> B -> D and A -> C -> D; adding D -> A creates two cycles."""
@@ -569,11 +566,7 @@ class TestBreakCycle:
             pval_threshold=0.05,
         )
 
-        assert len(result) > 0
-        assert ("D", "A") not in result
-        existing_edges = {("A", "B"), ("B", "D"), ("A", "C"), ("C", "D")}
-        for edge in result:
-            assert edge in existing_edges
+        assert set(result) == set(dag.edges())
 
 
 # --- pairwise_estimator tests ---
