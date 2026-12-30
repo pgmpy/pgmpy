@@ -165,7 +165,7 @@ class TabularCPD(DiscreteFactor):
         else:
             expected_cpd_shape = (variable_card, np.prod(evidence_card))
         if values_casted.shape != expected_cpd_shape:
-            raise ValueError(f"values must be of shape {expected_cpd_shape}. Got shape: {values.shape}")
+            raise ValueError(f"values must be of shape {expected_cpd_shape}. Got shape: {values_casted.shape}")
 
         if (values_casted < 0).any():
             raise ValueError("CPD values must be non-negative.")
@@ -213,12 +213,9 @@ class TabularCPD(DiscreteFactor):
             return self.values.reshape(tuple([np.prod(self.cardinality), 1]))
 
     def __str__(self):
-        return self._make_table_str(tablefmt="grid")
+        return self._make_table_str()
 
-    def _str(self, phi_or_p="p", tablefmt="fancy_grid"):
-        return super(self, TabularCPD)._str(phi_or_p, tablefmt)
-
-    def _make_table_str(self, tablefmt="fancy_grid", print_state_names=True, return_list=False) -> str | list[str]:
+    def _make_table_str(self, return_list=False) -> str | list[str]:
         headers_list = []
 
         # Build column headers
@@ -226,24 +223,14 @@ class TabularCPD(DiscreteFactor):
         evidence_card = self.cardinality[1:]
         if evidence:
             col_indexes = np.array(list(product(*[range(i) for i in evidence_card])))
-            if self.state_names and print_state_names:
-                for i in range(len(evidence_card)):
-                    column_header = [str(evidence[i])] + [
-                        f"{evidence[i]}({self.state_names[evidence[i]][d]})" for d in col_indexes.T[i]
-                    ]
-                    headers_list.append(column_header)
-            else:
-                for i in range(len(evidence_card)):
-                    column_header = [str(evidence[i])] + [f"{evidence[i]}_{d}" for d in col_indexes.T[i]]
-                    headers_list.append(column_header)
+            for i in range(len(evidence_card)):
+                column_header = [str(evidence[i])] + [
+                    f"{evidence[i]}({self.state_names[evidence[i]][d]})" for d in col_indexes.T[i]
+                ]
+                headers_list.append(column_header)
 
         # Build row headers
-        if self.state_names and print_state_names:
-            variable_array = [
-                [f"{self.variable}({self.state_names[self.variable][i]})" for i in range(self.variable_card)]
-            ]
-        else:
-            variable_array = [[f"{self.variable}_{i}" for i in range(self.variable_card)]]
+        variable_array = [[f"{self.variable}({self.state_names[self.variable][i]})" for i in range(self.variable_card)]]
         # Stack with data
         labeled_rows = np.hstack((np.array(variable_array).T, compat_fns.to_numpy(self.get_values()))).tolist()
 
@@ -251,7 +238,7 @@ class TabularCPD(DiscreteFactor):
             return headers_list + labeled_rows
 
         # No support for multi-headers in tabulate
-        cdf_str = tabulate(headers_list + labeled_rows, tablefmt=tablefmt)
+        cdf_str = tabulate(headers_list + labeled_rows, tablefmt="grid")
 
         cdf_str = self._truncate_strtable(cdf_str)
 
@@ -314,81 +301,54 @@ class TabularCPD(DiscreteFactor):
         """
         with open(filename, "w") as f:
             writer = csv.writer(f)
-            writer.writerows(self._make_table_str(tablefmt="grid", return_list=True))
+            writer.writerows(self._make_table_str(return_list=True))
 
     def to_dataframe(self):
         """
         Exports the CPD as a pandas dataframe.
 
+        It has one column per state of the variable and one row per combination of evidence states, both in the
+        order of `state_names`. A CPD without evidence gives a single row.
+
         Examples
         --------
-        >>> from pgmpy.example_models import load_model
-        >>> model = load_model("bnlearn/insurance")
-        >>> cpd = model.get_cpds(node="ThisCarCost")
-        >>> df = cpd.to_dataframe()
-        >>> df.query(
-        ...     "CarValue=='FiftyThou' and Theft == 'True'"
-        ... )  # doctest: +NORMALIZE_WHITESPACE
-        ThisCarCost                 HundredThou  Million   TenThou  Thousand
-        ThisCarDam CarValue  Theft
-        Mild       FiftyThou True      0.950000      0.0  0.020000  0.030000
-        Moderate   FiftyThou True      0.998000      0.0  0.001000  0.001000
-        None       FiftyThou True      0.950000      0.0  0.010000  0.040000
-        Severe     FiftyThou True      0.999998      0.0  0.000001  0.000001
-        >>> # Probability sums up to zero, for every combination of evidence variables
-        >>> df.sum(axis=1)
-        ThisCarDam  CarValue    Theft
-        Mild        FiftyThou   False    1.0
-                                True     1.0
-                    FiveThou    False    1.0
-                                True     1.0
-                    Million     False    1.0
-                                True     1.0
-                    TenThou     False    1.0
-                                True     1.0
-                    TwentyThou  False    1.0
-                                True     1.0
-        Moderate    FiftyThou   False    1.0
-                                True     1.0
-                    FiveThou    False    1.0
-                                True     1.0
-                    Million     False    1.0
-                                True     1.0
-                    TenThou     False    1.0
-                                True     1.0
-                    TwentyThou  False    1.0
-                                True     1.0
-        None        FiftyThou   False    1.0
-                                True     1.0
-                    FiveThou    False    1.0
-                                True     1.0
-                    Million     False    1.0
-                                True     1.0
-                    TenThou     False    1.0
-                                True     1.0
-                    TwentyThou  False    1.0
-                                True     1.0
-        Severe      FiftyThou   False    1.0
-                                True     1.0
-                    FiveThou    False    1.0
-                                True     1.0
-                    Million     False    1.0
-                                True     1.0
-                    TenThou     False    1.0
-                                True     1.0
-                    TwentyThou  False    1.0
-                                True     1.0
-        dtype: float64
+        >>> from pgmpy.factors.discrete import TabularCPD
+        >>> cpd = TabularCPD(
+        ...     variable="grade",
+        ...     variable_card=3,
+        ...     values=[[0.3, 0.05, 0.9, 0.5], [0.4, 0.25, 0.08, 0.3], [0.3, 0.7, 0.02, 0.2]],
+        ...     evidence=["intel", "diff"],
+        ...     evidence_card=[2, 2],
+        ...     state_names={"grade": ["A", "B", "C"], "intel": ["low", "high"], "diff": ["easy", "hard"]},
+        ... )
+        >>> cpd.to_dataframe()  # doctest: +NORMALIZE_WHITESPACE
+        grade          A     B     C
+        intel diff
+        low   easy  0.30  0.40  0.30
+              hard  0.05  0.25  0.70
+        high  easy  0.90  0.08  0.02
+              hard  0.50  0.30  0.20
+        >>> cpd = TabularCPD(
+        ...     variable="intel", variable_card=2, values=[[0.7], [0.3]], state_names={"intel": ["low", "high"]}
+        ... )
+        >>> cpd.to_dataframe()  # doctest: +NORMALIZE_WHITESPACE
+        intel  low  high
+        0      0.7   0.3
         """
-        state_combinations_with_all_variables = pd.MultiIndex.from_product(
-            [self.state_names[var] for var in self.variables], names=self.variables
-        )
-        df_with_1_column = pd.DataFrame(
-            {"probability": self.values.flatten()},
-            index=state_combinations_with_all_variables,
-        )
-        df_with_prob_rowsum_to_1 = df_with_1_column["probability"].unstack(self.variable)
-        return df_with_prob_rowsum_to_1
+        values = compat_fns.to_numpy(arr=self.get_values()).T
+        columns = pd.Index(data=self.state_names[self.variable], name=self.variable, tupleize_cols=False)
+        evidence = self.variables[1:]
+
+        # Step 1: A CPD without evidence is a single row of state probabilities.
+        if not evidence:
+            return pd.DataFrame(data=values, columns=columns)
+
+        # Step 2: Otherwise there is one row per combination of evidence states, in the order of `get_values`.
+        if len(evidence) == 1:
+            index = pd.Index(data=self.state_names[evidence[0]], name=evidence[0], tupleize_cols=False)
+        else:
+            index = pd.MultiIndex.from_product(iterables=[self.state_names[var] for var in evidence], names=evidence)
+        return pd.DataFrame(data=values, index=index, columns=columns)
 
     def copy(self):
         """
@@ -683,7 +643,7 @@ class TabularCPD(DiscreteFactor):
                 if inplace:
                     variables = [self.variables[0]] + new_order
                     cardinality = [self.variable_card] + [card_map[var] for var in new_order]
-                    super().__init__(variables, cardinality, new_values.flatten())
+                    super().__init__(variables, cardinality, new_values.flatten(), state_names=self.state_names)
                     return self.get_values()
                 else:
                     return new_values.reshape(

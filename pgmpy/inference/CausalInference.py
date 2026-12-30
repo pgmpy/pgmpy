@@ -4,12 +4,13 @@ from itertools import chain, pairwise, product
 import networkx as nx
 import numpy as np
 from networkx.algorithms.dag import descendants
+from sklearn.linear_model import LinearRegression
 from tqdm.auto import tqdm
 
 from pgmpy import config
 from pgmpy.base import DAG
-from pgmpy.estimators.LinearModel import LinearEstimator
 from pgmpy.factors.discrete import DiscreteFactor
+from pgmpy.identification import Adjustment
 from pgmpy.models import (
     DiscreteBayesianNetwork,
     FunctionalBayesianNetwork,
@@ -724,7 +725,6 @@ class CausalInference:
         data,
         estimand_strategy="smallest",
         estimator_type="linear",
-        **kwargs,
     ):
         """
         Estimate the average treatment effect (ATE) of X on Y.
@@ -741,23 +741,12 @@ class CausalInference:
             All observed data for this Bayesian Network.
 
         estimand_strategy : str or frozenset
-            Either specify a specific backdoor adjustment set or a strategy.
-            Use ``"smallest"`` to select the smallest estimand of observed
-            variables, or ``"all"`` to estimate the ATE from every identified
-            estimand.
+            Either specify a specific backdoor adjustment set or a strategy. Use ``"smallest"`` to select the smallest
+            estimand of observed variables, or ``"all"`` to estimate the ATE from every identified estimand.
 
         estimator_type : str
-            The type of model to be used to estimate the ATE.
-            All linear regression classes in statsmodels are available,
-            including ``GLS`` for generalized least squares, ``OLS`` for
-            ordinary least squares, and ``WLS`` for weighted least squares.
-            Specify a class by its acronym or use ``"linear"`` as an alias
-            for ``OLS``.
-
-        **kwargs : dict
-            Keyword arguments specific to the selected estimator. For linear
-            estimators, ``missing`` can be ``"none"``, ``"drop"``, or
-            ``"raise"``.
+            The type of model to be used to estimate the ATE. Only ``"linear"`` is supported, which uses
+            :class:`sklearn.linear_model.LinearRegression`.
 
         Returns
         -------
@@ -794,10 +783,10 @@ class CausalInference:
                     if estimand_strategy == "smallest":
                         adjustment_sets = frozenset({self._simple_decision(adjustment_sets)})
 
-                if estimator_type == "linear":
-                    self.estimator = LinearEstimator(self.model)
-
-                ate = [self.estimator.fit(X=x1, Y=x2, Z=s, data=data, **kwargs)._get_ate() for s in adjustment_sets]
+                ate = []
+                for adjustment_set in adjustment_sets:
+                    model = LinearRegression().fit(X=data[[x1, *adjustment_set]], y=data[x2])
+                    ate.append(model.coef_[0])
                 causal_effect.append(np.mean(ate))
             all_path_effects.append(np.prod(causal_effect))
         return np.sum(all_path_effects)
@@ -920,7 +909,7 @@ class CausalInference:
         Returns
         -------
         Minimal adjustment set: set or None
-            A set of variables which are the minimal possible adjustment set. If
+            An adjustment set with no proper subset that is also an adjustment set. If
             None, no adjustment set is possible.
 
         Examples
@@ -936,8 +925,9 @@ class CausalInference:
         ----------
         - :footcite:t:`perkovic_2018`
         """
-        backdoor_graph = self.get_proper_backdoor_graph([X], [Y], inplace=False)
-        return backdoor_graph.minimal_dseparator(X, Y)
+        causal_graph = self.dag.with_role("exposures", X, inplace=False).with_role("outcomes", Y, inplace=False)
+        adjusted_graph, success = Adjustment(variant="minimal").identify(causal_graph)
+        return set(adjusted_graph.get_role("adjustment")) if success else None
 
     def query(
         self,
@@ -969,8 +959,8 @@ class CausalInference:
             do(Y), Z)`.
 
         adjustment_set: str or list (default=None)
-            Specifies the adjustment set to use. If None, uses the parents of the
-            do variables as the adjustment set.
+            Specifies the adjustment set to use. If None, computes the query on the
+            mutilated model `model.do(do)` instead of using an adjustment formula.
 
         inference_algo: str or pgmpy.inference.Inference instance
             The inference algorithm to use to compute the probability values.
@@ -1038,21 +1028,22 @@ class CausalInference:
                 f"instance of pgmpy.inference.Inference. Got: {inference_algo}"
             )
 
-        # Step 2: Check if adjustment set is provided, otherwise try calculating it.
+        # Step 2: If no do variable specified, do a normal probabilistic inference.
+        if do == {}:
+            return inference_algo(model=self.model).query(variables=variables, evidence=evidence, show_progress=False)
+
+        # Step 3.1: If no adjustment set is provided, do a normal probabilistic
+        #           inference on the mutilated model.
         if adjustment_set is None:
-            do_vars = [var for var, state in do.items()]
-            adjustment_set = self.model.get_parents(do_vars)
-            if len(adjustment_set.intersection(self.model.latents)) != 0:
-                raise ValueError("Not all parents of do variables are observed. Please specify an adjustment set.")
+            return inference_algo(model=self.model.do(nodes=do)).query(
+                variables=variables, evidence=evidence, show_progress=False
+            )
 
         infer = inference_algo(self.model)
 
-        # Step 3.1: If no do variable specified, do a normal probabilistic inference.
-        if do == {}:
-            return infer.query(variables, evidence, show_progress=False)
         # Step 3.2: If no adjustment is required, do a normal probabilistic
         #           inference with do variables as the evidence.
-        elif len(adjustment_set) == 0:
+        if len(adjustment_set) == 0:
             evidence = {**evidence, **do}
             return infer.query(variables, evidence, show_progress=False)
 

@@ -10,6 +10,7 @@ from pgmpy.example_models import load_model
 from pgmpy.factors.continuous import LinearGaussianCPD
 from pgmpy.factors.discrete import TabularCPD
 from pgmpy.models import LinearGaussianBayesianNetwork
+from pgmpy.readwrite import DagittyReader
 
 
 class TestLGBNMethods:
@@ -88,7 +89,7 @@ class TestLGBNMethods:
         assert cpd_X3 not in remaining_cpds
 
     def test_copy(self):
-        model = LinearGaussianBayesianNetwork([("A", "B"), ("B", "C")])
+        model = LinearGaussianBayesianNetwork([("A", "B"), ("B", "C")], latents={"A"}, exposures={"B"}, outcomes={"C"})
         cpd_a = LinearGaussianCPD(variable="A", beta=[1], std=4)
         cpd_b = LinearGaussianCPD(variable="B", beta=[-5, 0.5], std=4, evidence=["A"])
         cpd_c = LinearGaussianCPD(variable="C", beta=[4, -1], std=3, evidence=["B"])
@@ -99,6 +100,7 @@ class TestLGBNMethods:
 
         assert set(copy_model.nodes()) == set(model.nodes())
         assert set(copy_model.edges()) == set(model.edges())
+        assert copy_model.get_role_dict() == model.get_role_dict()
 
         original_cpds = model.get_cpds()
         copied_cpds = copy_model.get_cpds()
@@ -133,6 +135,10 @@ class TestLGBNMethods:
         self.model.add_cpds(cpd4)
 
         with pytest.raises(ValueError):
+            self.model.check_model()
+
+        self.model.add_cpds(LinearGaussianCPD("x4", [4], 3, ["x1"]))
+        with pytest.raises(ValueError, match="`beta` of the CPD for x4"):
             self.model.check_model()
 
     def test_not_implemented_methods(self):
@@ -519,17 +525,18 @@ class TestDAGParser:
     def test_from_lavaan(self):
         model_str = "d ~ i"
         model_from_str = LinearGaussianBayesianNetwork.from_lavaan(string=model_str)
+        assert type(model_from_str) is LinearGaussianBayesianNetwork
         expected_edges = {("i", "d")}
         assert set(model_from_str.edges()) == expected_edges
 
     def test_from_dagitty(self):
         model_str = """dag{ smoking -> "carry matches" }"""
         model_from_str = LinearGaussianBayesianNetwork.from_dagitty(string=model_str)
+        assert type(model_from_str) is LinearGaussianBayesianNetwork
         expected_edges = {("smoking", "carry matches")}
         assert set(model_from_str.edges()) == expected_edges
 
     def test_from_dagitty_DAG_ctor(self):
-        from pgmpy.base import DAG
 
         # Adapted from https://www.dagitty.net/manual-3.x.pdf#page=4 section 3.1 with beta modified
         model_str = """dag{
@@ -539,7 +546,7 @@ class TestDAGParser:
         smoking -> cancer [beta=0.5]
         "carry matches" -> cancer
         }"""
-        model_from_str = DAG.from_dagitty(model_str)
+        model_from_str = DagittyReader(string=model_str).read()
         assert isinstance(model_from_str, LinearGaussianBayesianNetwork)
         assert sorted(model_from_str.nodes()) == ["cancer", "carry matches", "smoking"]
         expected_edges = {

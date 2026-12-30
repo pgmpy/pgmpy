@@ -76,37 +76,24 @@ class Frontdoor(BaseGraphicalIdentification):
         return Adjustment().validate(causal_graph_copy)
 
     def _validate(self, causal_graph):
-        """ """
-        exposure = causal_graph.get_role("exposures")[0]
-        outcome = causal_graph.get_role("outcomes")[0]
+        """Checks the front-door criterion for the `frontdoor` role relative to all the exposures and outcomes."""
+        exposures = causal_graph.get_role("exposures")
+        outcomes = causal_graph.get_role("outcomes")
         Z = causal_graph.get_role("frontdoor")
 
-        # 0. Get all directed paths from X to Y.  Don't check further if there aren't any.
-        directed_paths = list(nx.all_simple_paths(causal_graph, exposure, outcome))
-
-        if len(directed_paths) == 0:
+        # Step 1: There is a directed path from the exposures to the outcomes, and Z intercepts every such path.
+        has_directed_path = False
+        for exposure in exposures:
+            for path in nx.all_simple_paths(causal_graph, source=exposure, target=outcomes):
+                if not set(path) & set(Z):
+                    return False
+                has_directed_path = True
+        if not has_directed_path:
             return False
 
-        # 1. Z intercepts all directed paths from X to Y
-        unblocked_directed_paths = [path for path in directed_paths if not any(zz in path for zz in Z)]
-
-        if len(unblocked_directed_paths) > 0:
+        # Step 2: There is no unblocked backdoor path from the exposures to Z.
+        if not self._is_valid_adjustment_set(causal_graph, X=exposures, Y=Z, Z=set()):
             return False
 
-        # 2. There is no backdoor path from X to Z.
-        unblocked_backdoor_paths_X_Z = [
-            zz for zz in Z if not self._is_valid_adjustment_set(causal_graph, X=exposure, Y=zz, Z=set())
-        ]
-
-        if unblocked_backdoor_paths_X_Z:
-            return False
-
-        # 3. All back-door paths from Z to Y are blocked by X
-        valid_backdoor_sets = []
-
-        for zz in Z:
-            valid_backdoor_sets.append(self._is_valid_adjustment_set(causal_graph, X=zz, Y=outcome, Z=exposure))
-        if not all(valid_backdoor_sets):
-            return False
-
-        return True
+        # Step 3: The exposures block every backdoor path from Z to the outcomes.
+        return self._is_valid_adjustment_set(causal_graph, X=Z, Y=outcomes, Z=exposures)

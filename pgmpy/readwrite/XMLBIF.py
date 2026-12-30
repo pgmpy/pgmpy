@@ -53,8 +53,7 @@ class XMLBIFReader(BaseReader):
     - :footcite:t:`cozman_xmlbif`
     """
 
-    format_name = "xmlbif"
-    file_extensions = ["xmlbif"]
+    _tags = {"name": "xmlbif"}
 
     def __init__(self, path=None, string=None, state_name_type=str):
         super().__init__(path=path, string=string)
@@ -309,9 +308,11 @@ class XMLBIFWriter(BaseWriter):
     - :footcite:t:`cozman_xmlbif`
     """
 
-    format_name = "xmlbif"
-    file_extensions = ["xmlbif"]
-    supported_models = (DiscreteBayesianNetwork,)
+    _tags = {
+        "name": "xmlbif",
+        "supported_graph_types": [DiscreteBayesianNetwork],
+        "capability:parameters": True,
+    }
 
     def __init__(self, model, encoding="utf-8", prettyprint=True):
         super().__init__(model)
