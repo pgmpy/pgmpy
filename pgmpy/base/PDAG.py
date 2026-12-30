@@ -1,5 +1,4 @@
 import itertools
-import warnings
 from collections.abc import Hashable, Iterable, Iterator
 from typing import TYPE_CHECKING
 
@@ -318,13 +317,19 @@ class PDAG(_CoreGraph):
         Parameters
         ----------
         max_dags : int or float (default: inf)
-            The maximum number of DAGs to yield.
+            Maximum number of DAGs to yield. Use a whole number or positive infinity.
+            A non-positive integer yields no DAGs.
 
         Yields
         ------
         pgmpy.base.DAG
             A DAG represented by the PDAG, with the same roles (e.g. latents) as the PDAG. Nothing is yielded if the
             PDAG has no consistent extension.
+
+        Raises
+        ------
+        ValueError
+            If `max_dags` is neither an integer value nor positive infinity.
 
         See Also
         --------
@@ -348,32 +353,23 @@ class PDAG(_CoreGraph):
         """
         from pgmpy.base import DAG
 
+        if max_dags != float("inf") and max_dags % 1 != 0:
+            raise ValueError("max_dags must be an integer or positive infinity.")
         if max_dags <= 0:
             return
 
-        # Step 1: Dor and Tarsi's algorithm (`to_dag`) finds a consistent extension whenever one exists. If its DAG
-        #         is cyclic or does not have the v-structures of the PDAG, there is no consistent extension, and
-        #         nothing is yielded instead of `to_dag`'s warning.
-        with warnings.catch_warnings():
-            warnings.filterwarnings("ignore", message="PDAG has no consistent extension", category=UserWarning)
-            extension = self.to_dag()
-        pdag_v_structures = {
-            (frozenset((x, y)), node)
-            for node in self.nodes()
-            for x, y in itertools.combinations(self.get_parents(node), 2)
-            if not self.has_edge(x, y)
-        }
-        extension_v_structures = {
-            (frozenset(parents), node) for node, pairs in extension.get_immoralities().items() for parents in pairs
-        }
-        if not nx.is_directed_acyclic_graph(extension) or pdag_v_structures != extension_v_structures:
+        # Step 1: Stop if Dor and Tarsi's algorithm cannot find a consistent extension.
+        if self._to_dag(allow_fallback=False) is None:
             return
 
-        # Step 2: Orient every edge that Meek's rules can orient. The undirected components of the result are the
-        #         buckets, and each DAG comes from orienting the undirected edges of every bucket along an MCS order.
-        mpdag = self.apply_meeks_rules(apply_r4=True)
+        # Step 2: All Meek rules require a directed edge. The remaining undirected components are the buckets.
+        mpdag = self.copy()
+        if mpdag.directed_edges:
+            mpdag.apply_meeks_rules(apply_r4=True, inplace=True)
+        directed = mpdag.get_edges(data=False, edge_types={"->"})
+        undirected = mpdag.get_edges(data=False, edge_types={"--"})
         bucket_of = {}
-        for i, bucket in enumerate(nx.connected_components(nx.Graph(list(mpdag.undirected_edges)))):
+        for i, bucket in enumerate(nx.connected_components(nx.Graph(undirected))):
             bucket_of.update(dict.fromkeys(bucket, i))
         vertices = [node for node in mpdag.nodes() if node in bucket_of]
 
@@ -396,11 +392,8 @@ class PDAG(_CoreGraph):
             if new_vertex_visited and len(order) == len(vertices):
                 # Step 5: The order is complete. Orient each undirected edge from its earlier to its later vertex.
                 position = {v: i for i, v in enumerate(order)}
-                dag = DAG(
-                    list(mpdag.directed_edges)
-                    + [(u, v) if position[u] < position[v] else (v, u) for u, v in mpdag.undirected_edges]
-                )
-                dag.add_nodes_from(self.nodes())
+                dag = DAG(directed + [(u, v) if position[u] < position[v] else (v, u) for u, v in undirected])
+                dag.add_nodes_from(mpdag.nodes())
                 for role, variables in roles.items():
                     dag.with_role(role=role, variables=variables, inplace=True)
                 yield dag
@@ -495,6 +488,10 @@ class PDAG(_CoreGraph):
         ----------
         - :footcite:t:`dor_tarsi_1992`
         """
+        return self._to_dag(allow_fallback=True)
+
+    def _to_dag(self, *, allow_fallback: bool) -> "DAG | None":
+        """Run Dor and Tarsi's algorithm, optionally orienting the remaining edges on failure."""
         from pgmpy.base import DAG
 
         dag = DAG()
@@ -504,11 +501,16 @@ class PDAG(_CoreGraph):
             dag.with_role(role=role, variables=variables, inplace=True)
 
         pdag = self.copy()
-        while pdag.number_of_nodes() > 0:
+        # Keep to_dag's tie-breaking order when labels are comparable.
+        try:
+            nodes = sorted(pdag)
+        except TypeError:
+            nodes = list(pdag)
+        while nodes:
             # Find a node with no directed outgoing edge whose undirected neighbours are either empty
             # or whose undirected neighbours + neighbours are mutually adjacent.
             found = False
-            for x in sorted(pdag.nodes()):
+            for x in nodes:
                 undirected_neighbors = pdag.get_neighbors(x, "--")
                 neighbors_are_adjacent = all(
                     pdag.has_edge(y, z) for z in pdag.get_neighbors(x) for y in undirected_neighbors if not y == z
@@ -516,12 +518,15 @@ class PDAG(_CoreGraph):
 
                 if not pdag.get_children(x) and (not undirected_neighbors or neighbors_are_adjacent):
                     found = True
-                    for y in pdag.get_neighbors(x, "--"):
+                    for y in undirected_neighbors:
                         dag.add_edge(y, x)
                     pdag.remove_node(x)
+                    nodes.remove(x)
                     break
 
             if not found:
+                if not allow_fallback:
+                    return None
                 _warn_external(
                     "PDAG has no consistent extension preserving its directed edges "
                     "and v-structures. Remaining undirected edges are being oriented "
