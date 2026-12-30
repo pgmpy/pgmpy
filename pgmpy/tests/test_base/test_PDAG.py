@@ -1,9 +1,36 @@
+import itertools
 from itertools import product
 
+import networkx as nx
 import pytest
 
 from pgmpy.base import DAG, PDAG
 from pgmpy.example_models import load_model
+
+
+def v_structures(edges, pdag):
+    """The v-structures formed by the directed `edges`, using the adjacencies of `pdag`."""
+    graph = nx.DiGraph(edges)
+    return {
+        (frozenset((x, y)), node)
+        for node in graph
+        for x, y in itertools.combinations(graph.predecessors(node), 2)
+        if not pdag.has_edge(x, y)
+    }
+
+
+def brute_force_dags(pdag):
+    """All consistent extensions of `pdag`: orient every undirected edge both ways and keep the acyclic
+    orientations that have exactly the v-structures of `pdag`."""
+    undirected = pdag.get_edges(data=False, edge_types={"--"})
+    directed = list(pdag.directed_edges)
+    pdag_v_structures = v_structures(directed, pdag)
+    dags = set()
+    for flips in itertools.product([False, True], repeat=len(undirected)):
+        edges = directed + [(v, u) if flip else (u, v) for (u, v), flip in zip(undirected, flips)]
+        if nx.is_directed_acyclic_graph(nx.DiGraph(edges)) and v_structures(edges, pdag) == pdag_v_structures:
+            dags.add(frozenset(edges))
+    return dags
 
 
 class TestPDAG:
@@ -521,6 +548,70 @@ class TestPDAG:
             frozenset(("D", "A")),
         }
         assert len(dag.edges()) == 4  # acyclic orientation, nothing dropped
+
+    def test_enumerate_dags_paper_example(self):
+        # The CPDAG and its six DAGs from Figure 1 of Wienöbst et al. (2023).
+        pdag = PDAG(
+            [("a", "c", "--"), ("c", "f", "--"), ("b", "e", "--")]
+            + [("d", "a", "->"), ("d", "c", "->"), ("d", "f", "->"), ("b", "d", "->"), ("g", "d", "->")],
+            latents=["g"],
+            roles={"exposures": "a", "outcomes": "f"},
+        )
+        fixed = {("d", "a"), ("d", "c"), ("d", "f"), ("b", "d"), ("g", "d")}
+        expected = {
+            frozenset(fixed | set(acf) | {be})
+            for acf in [{("a", "c"), ("c", "f")}, {("c", "a"), ("c", "f")}, {("c", "a"), ("f", "c")}]
+            for be in [("b", "e"), ("e", "b")]
+        }
+
+        dags = list(pdag.enumerate_dags())
+        assert all(isinstance(dag, DAG) for dag in dags)
+        assert len(dags) == 6
+        assert {frozenset(dag.edges()) for dag in dags} == expected
+        for dag in dags:
+            assert set(dag.nodes()) == set(pdag.nodes())
+            assert dag.latents == {"g"}
+            assert dag.exposures == {"a"} and dag.outcomes == {"f"}
+
+        assert [frozenset(dag.edges()) for dag in pdag.enumerate_dags(max_dags=2)] == [
+            frozenset(dag.edges()) for dag in dags[:2]
+        ]
+        assert list(pdag.enumerate_dags(max_dags=0)) == []
+        for limit in (0.5, 1.5, float("nan")):
+            with pytest.raises(ValueError, match="max_dags"):
+                next(pdag.enumerate_dags(max_dags=limit))
+
+    def test_enumerate_dags_matches_brute_force(self):
+        path = PDAG([(i, i + 1, "--") for i in range(4)])
+        clique = PDAG([(u, v, "--") for u, v in itertools.combinations(range(4), 2)])
+        four_cycle = PDAG([(0, 1, "--"), (1, 2, "--"), (2, 3, "--"), (3, 0, "--")])
+        background_knowledge = PDAG([(0, 1, "->"), (1, 2, "--"), (0, 2, "--"), (2, 3, "--")])
+        # Every orientation of 3 - 4 - 1 closes the cycle 1 -> 2 -> 3 or adds a v-structure. With this edge order,
+        # `to_dag` returns a cyclic graph with the same (empty) set of v-structures.
+        no_extension = PDAG([(2, 3, "->"), (3, 4, "--"), (1, 4, "--"), (1, 2, "->")])
+        singleton = PDAG()
+        singleton.add_node(0)
+        mixed = PDAG([(0, "X", "--"), (1, "Y", "->"), ("Z", "Y", "->")])
+        mixed.add_node("isolated")
+        cases = [PDAG(), singleton, mixed, path, clique, four_cycle, background_knowledge, no_extension]
+        for seed in range(15):
+            cpdag = DAG.get_random(n_nodes=6, edge_prob=0.5, rng=seed).to_pdag()
+            cases.append(cpdag)
+            if cpdag.undirected_edges:
+                cases.append(cpdag.orient_undirected_edge(*min(cpdag.undirected_edges)))
+
+        for pdag in cases:
+            dags = list(pdag.enumerate_dags())
+            assert all(set(dag) == set(pdag) for dag in dags)
+            edge_sets = {frozenset(dag.edges()) for dag in dags}
+            assert len(dags) == len(edge_sets)
+            assert edge_sets == brute_force_dags(pdag)
+
+        assert len(brute_force_dags(path)) == 5
+        assert len(brute_force_dags(clique)) == 24
+        assert len(list(clique.enumerate_dags(max_dags=1))) == 1
+        assert brute_force_dags(four_cycle) == set()
+        assert brute_force_dags(no_extension) == set()
 
     def test_pdag_equality(self):
         """

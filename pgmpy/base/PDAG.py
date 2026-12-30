@@ -1,5 +1,5 @@
 import itertools
-from collections.abc import Hashable, Iterable
+from collections.abc import Hashable, Iterable, Iterator
 from typing import TYPE_CHECKING
 
 import networkx as nx
@@ -305,6 +305,153 @@ class PDAG(_CoreGraph):
         if not inplace:
             return pdag
 
+    def enumerate_dags(self, max_dags: int | float = float("inf")) -> Iterator["DAG"]:
+        """
+        Yield every DAG represented by the PDAG, each exactly once.
+
+        These are the consistent extensions of the PDAG: DAGs with the same skeleton and v-structures that keep its
+        directed edges. For a CPDAG, they are the DAGs of its Markov equivalence class. They are listed with MCS-ENUM
+        (Wienöbst et al., 2023), which orients the undirected edges along Maximum Cardinality Search (MCS) orders of
+        the vertices, and only follows the orders that give a new DAG.
+
+        Parameters
+        ----------
+        max_dags : int or float (default: inf)
+            Maximum number of DAGs to yield. Use a whole number or positive infinity.
+            A non-positive integer yields no DAGs.
+
+        Yields
+        ------
+        pgmpy.base.DAG
+            A DAG represented by the PDAG, with the same roles (e.g. latents) as the PDAG. Nothing is yielded if the
+            PDAG has no consistent extension.
+
+        Raises
+        ------
+        ValueError
+            If `max_dags` is neither an integer value nor positive infinity.
+
+        See Also
+        --------
+        to_dag : Returns one DAG represented by the PDAG.
+
+        References
+        ----------
+        - :footcite:t:`wienobst_2023`
+
+        Examples
+        --------
+        >>> from pgmpy.base import PDAG
+        >>> pdag = PDAG([("A", "B", "--"), ("B", "C", "--"), ("C", "D", "->")])
+        >>> sorted(pdag.undirected_edges), sorted(pdag.directed_edges)
+        ([('A', 'B'), ('B', 'C')], [('C', 'D')])
+        >>> for dag in pdag.enumerate_dags():
+        ...     print(sorted(dag.edges()))
+        [('A', 'B'), ('B', 'C'), ('C', 'D')]
+        [('B', 'A'), ('B', 'C'), ('C', 'D')]
+        [('B', 'A'), ('C', 'B'), ('C', 'D')]
+        """
+        from pgmpy.base import DAG
+
+        if max_dags != float("inf") and max_dags % 1 != 0:
+            raise ValueError("max_dags must be an integer or positive infinity.")
+        if max_dags <= 0:
+            return
+
+        # Step 1: Stop if Dor and Tarsi's algorithm cannot find a consistent extension.
+        if self._to_dag(allow_fallback=False) is None:
+            return
+
+        # Step 2: All Meek rules require a directed edge. The remaining undirected components are the buckets.
+        mpdag = self.copy()
+        if mpdag.directed_edges:
+            mpdag.apply_meeks_rules(apply_r4=True, inplace=True)
+        directed = mpdag.get_edges(data=False, edge_types={"->"})
+        undirected = mpdag.get_edges(data=False, edge_types={"--"})
+        bucket_of = {}
+        for i, bucket in enumerate(nx.connected_components(nx.Graph(undirected))):
+            bucket_of.update(dict.fromkeys(bucket, i))
+        vertices = [node for node in mpdag.nodes() if node in bucket_of]
+
+        # Step 3: Inside a bucket, MCS counts every adjacency, and a vertex can only be visited after its parents in
+        #         the bucket (always true in a CPDAG, whose buckets have no directed edges).
+        neighbors = {v: [w for w in mpdag.neighbors(v) if bucket_of.get(w) == bucket_of[v]] for v in vertices}
+        children = {v: [w for w in neighbors[v] if mpdag.has_edge(v, w, "->")] for v in vertices}
+        n_parents = {v: sum(mpdag.has_edge(w, v, "->") for w in neighbors[v]) for v in vertices}
+
+        # Step 4: Every vertex starts with MCS label 0. `label_sets[i]` holds the unvisited vertices with label i.
+        #         MCS-ENUM (Algorithms 1 and 6 of the paper) runs with an explicit stack instead of recursion, so
+        #         large buckets do not hit Python's recursion limit. Each frame is [label, vertices to branch on,
+        #         number of them tried so far].
+        label = dict.fromkeys(vertices, 0)
+        label_sets = [dict.fromkeys(vertices)] + [{} for _ in vertices]
+        order, frames, top, n_dags, new_vertex_visited = [], [], 0, 0, True
+        roles = self.get_role_dict()
+
+        while True:
+            if new_vertex_visited and len(order) == len(vertices):
+                # Step 5: The order is complete. Orient each undirected edge from its earlier to its later vertex.
+                position = {v: i for i, v in enumerate(order)}
+                dag = DAG(directed + [(u, v) if position[u] < position[v] else (v, u) for u, v in undirected])
+                dag.add_nodes_from(mpdag.nodes())
+                for role, variables in roles.items():
+                    dag.with_role(role=role, variables=variables, inplace=True)
+                yield dag
+                n_dags += 1
+                if n_dags >= max_dags:
+                    return
+            elif new_vertex_visited:
+                # Step 6: Take the unvisited vertices with the highest label, and keep those with no unvisited parent.
+                #         Branch on the first of them and on each one reachable from it through the others. These
+                #         give different DAGs, while the remaining ones would only repeat them (Lemma 1 of the paper).
+                while not label_sets[top]:
+                    top -= 1
+                candidates = [v for v in label_sets[top] if n_parents[v] == 0]
+                branch = [candidates[0]]
+                unreached = set(candidates[1:])
+                for v in branch:
+                    for w in neighbors[v]:
+                        if w in unreached:
+                            unreached.remove(w)
+                            branch.append(w)
+                frames.append([top, branch, 0])
+
+            if not frames:
+                return
+            frame_top, branch, n_tried = frames[-1]
+
+            # Step 7: Undo the visit of the vertex this frame tried last.
+            if n_tried > 0:
+                v = branch[n_tried - 1]
+                for w in children[v]:
+                    n_parents[w] += 1
+                for w in neighbors[v]:
+                    if w in label_sets[label[w]]:
+                        del label_sets[label[w]][w]
+                        label[w] -= 1
+                        label_sets[label[w]][w] = None
+                order.pop()
+                label_sets[frame_top][v] = None
+
+            # Step 8: Visit the next vertex of the frame: raise the labels of its unvisited neighbors and release its
+            #         children. When the frame has no vertex left, go back to the previous frame.
+            if n_tried == len(branch):
+                frames.pop()
+                new_vertex_visited = False
+                continue
+            v = branch[n_tried]
+            frames[-1][2] = n_tried + 1
+            del label_sets[frame_top][v]
+            order.append(v)
+            for w in neighbors[v]:
+                if w in label_sets[label[w]]:
+                    del label_sets[label[w]][w]
+                    label[w] += 1
+                    label_sets[label[w]][w] = None
+            for w in children[v]:
+                n_parents[w] -= 1
+            top, new_vertex_visited = frame_top + 1, True
+
     def to_cpdag(self):
         """Returns the CPDAG corresponding to one DAG extension of the PDAG."""
         from pgmpy.base import DAG
@@ -341,6 +488,10 @@ class PDAG(_CoreGraph):
         ----------
         - :footcite:t:`dor_tarsi_1992`
         """
+        return self._to_dag(allow_fallback=True)
+
+    def _to_dag(self, *, allow_fallback: bool) -> "DAG | None":
+        """Run Dor and Tarsi's algorithm, optionally orienting the remaining edges on failure."""
         from pgmpy.base import DAG
 
         dag = DAG()
@@ -350,11 +501,16 @@ class PDAG(_CoreGraph):
             dag.with_role(role=role, variables=variables, inplace=True)
 
         pdag = self.copy()
-        while pdag.number_of_nodes() > 0:
+        # Keep to_dag's tie-breaking order when labels are comparable.
+        try:
+            nodes = sorted(pdag)
+        except TypeError:
+            nodes = list(pdag)
+        while nodes:
             # Find a node with no directed outgoing edge whose undirected neighbours are either empty
             # or whose undirected neighbours + neighbours are mutually adjacent.
             found = False
-            for x in sorted(pdag.nodes()):
+            for x in nodes:
                 undirected_neighbors = pdag.get_neighbors(x, "--")
                 neighbors_are_adjacent = all(
                     pdag.has_edge(y, z) for z in pdag.get_neighbors(x) for y in undirected_neighbors if not y == z
@@ -362,12 +518,15 @@ class PDAG(_CoreGraph):
 
                 if not pdag.get_children(x) and (not undirected_neighbors or neighbors_are_adjacent):
                     found = True
-                    for y in pdag.get_neighbors(x, "--"):
+                    for y in undirected_neighbors:
                         dag.add_edge(y, x)
                     pdag.remove_node(x)
+                    nodes.remove(x)
                     break
 
             if not found:
+                if not allow_fallback:
+                    return None
                 _warn_external(
                     "PDAG has no consistent extension preserving its directed edges "
                     "and v-structures. Remaining undirected edges are being oriented "
