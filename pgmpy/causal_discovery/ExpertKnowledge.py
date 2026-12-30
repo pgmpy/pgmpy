@@ -339,6 +339,7 @@ class ExpertKnowledge(BaseEstimator):
         Warns
         -----
         UserWarning
+            If :meth:`fit` has not been called, the graph is returned unchanged.
             If a forbidden directed edge is already present, a required edge is
             absent or oppositely oriented, or enforcing a constraint would create
             a directed cycle. The conflicting constraint is not enforced; the
@@ -348,6 +349,10 @@ class ExpertKnowledge(BaseEstimator):
         ----------
         - :footcite:t:`ankan_textor_2023`
         """
+        if not hasattr(self, "forbidden_edges_"):
+            _warn_external("Call fit before apply_to. The graph has been left unchanged.", UserWarning)
+            return graph
+
         # Step 1: Put an arrowhead at u on each forbidden edge (u, v) that is not oriented at u yet.
         for u, v in self.forbidden_edges_:
             if isinstance(graph, PAG):

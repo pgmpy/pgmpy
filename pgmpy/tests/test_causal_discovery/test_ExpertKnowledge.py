@@ -107,12 +107,16 @@ class TestExpertKnowledge:
             required_edges=[("A", "B"), ("E", "F")],
             forbidden_edges=[("C", "D")],
         )
-        ek.fit(data)
-
         pdag = PDAG(
             edge_list=[("F", "E", "->"), ("A", "B", "--"), ("C", "D", "--")],
         )
 
+        edges = pdag.get_edges()
+        with pytest.warns(UserWarning, match="fit.*apply_to"):
+            assert ek.apply_to(pdag) is pdag
+        assert pdag.get_edges() == edges
+
+        ek.fit(data)
         with pytest.warns(UserWarning, match="Required edge E->F is absent or oppositely oriented"):
             ek.apply_to(pdag)
 
