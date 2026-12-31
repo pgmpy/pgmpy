@@ -146,6 +146,26 @@ def test_no_adjustment_variables():
     assert hasattr(model, "effect_est_")
 
 
+@pytest.mark.parametrize("adjustment", [["Z"], []])
+@pytest.mark.parametrize(("n_folds", "atol"), [(1, 1e-8), (5, 0.05)])
+def test_predict_matches_ols(adjustment, n_folds, atol):
+    """With linear models, predictions match OLS (Frisch-Waugh-Lovell), up to sampling error if cross-fitted."""
+    rng = np.random.default_rng(42)
+    Z = rng.normal(size=5000)
+    D = 5 + 2 * Z + rng.normal(size=5000)
+    Y = 3 * D + Z + rng.normal(size=5000)
+    X = pd.DataFrame({"D": D, "Z": Z})[["D"] + adjustment]
+    X_new = pd.DataFrame({"D": [0.0, 5.0, 9.0], "Z": [0.0, 1.0, -1.0]})[["D"] + adjustment]
+
+    dag = DAG(
+        [("Z", "D"), ("Z", "Y"), ("D", "Y")],
+        roles={"exposures": "D", "outcomes": "Y", "adjustment": adjustment},
+    )
+    model = DoubleMLRegressor(causal_graph=dag, n_folds=n_folds, rng=0).fit(X, Y)
+
+    np.testing.assert_allclose(model.predict(X_new), LinearRegression().fit(X, Y).predict(X_new), rtol=0, atol=atol)
+
+
 def test_multiple_adjustment_variables_and_noise_columns():
     """Test with multiple adjustment variables and extra noise columns in X."""
     lgbn = DagittyReader(
