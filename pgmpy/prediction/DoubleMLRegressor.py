@@ -370,11 +370,14 @@ class DoubleMLRegressor(BaseCausalPrediction):
         else:
             X_new_covariates = X_df[self.adjustment_vars_ + self.pretreatment_vars_]
 
-        # Step 2: Compute and return predictions. Average the predictions from
-        #         each fold's nuisance model to compute the outcome prediction.
+        # Step 2: Average the predictions from each fold's nuisance models.
         outcome_preds = np.column_stack([est.predict(X_new_covariates) for est in self.outcome_est_])
         outcome_pred_mean = np.mean(outcome_preds, axis=1)
+        treatment_preds = np.column_stack([est.predict(X_new_covariates) for est in self.treatment_est_])
+        treatment_pred_mean = np.mean(treatment_preds, axis=1)
 
-        outcome_pred = self.effect_est_.predict(X_intervention) + outcome_pred_mean
+        # Step 3: Compute the treatment residuals and return the predictions.
+        treatment_res = X_intervention.sub(treatment_pred_mean, axis=0)
+        outcome_pred = self.effect_est_.predict(treatment_res) + outcome_pred_mean
 
         return outcome_pred
