@@ -1,4 +1,5 @@
 from abc import abstractmethod
+from collections.abc import Hashable
 from itertools import combinations
 from math import prod
 
@@ -206,17 +207,15 @@ class _Kjaerulff(BaseEliminationOrder):
 
 
 class H1(_Kjaerulff):
-    def cost(self, node):
+    def cost(self, node: Hashable) -> int:
         """Kjaerulff H1: S(i)."""
-        S, E, M, C = self._terms(node)
-        return S
+        return self._weight(self.moralized_model.neighbors(node))
 
 
 class H2(_Kjaerulff):
-    def cost(self, node):
+    def cost(self, node: Hashable) -> float:
         """Kjaerulff H2: S(i) / E(i)."""
-        S, E, M, C = self._terms(node)
-        return S / E
+        return self._weight(self.moralized_model.neighbors(node)) / self.cardinality.get(node, 1)
 
 
 class H3(_Kjaerulff):
