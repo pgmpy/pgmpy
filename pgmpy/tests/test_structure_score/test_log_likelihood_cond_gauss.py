@@ -2,7 +2,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from pgmpy.structure_score import LogLikelihoodCondGauss
+from pgmpy.structure_score import LogLikelihoodCondGauss, LogLikelihoodGauss
 
 
 class TestLogLikelihoodCondGauss:
@@ -83,3 +83,37 @@ class TestLogLikelihoodCondGauss:
             assert LogLikelihoodCondGauss(data).local_score(variable, parents) == pytest.approx(
                 LogLikelihoodCondGauss(as_category).local_score(variable, parents), rel=1e-12
             )
+
+    def test_score_invariant_to_parent_scale(self):
+        rng = np.random.default_rng(seed=0)
+        X = rng.normal(size=(300, 3))
+        group = rng.integers(0, 2, size=300)
+        y = X.sum(axis=1) + group + rng.normal(size=300)
+        families = [
+            ("y", ("a", "b", "c")),
+            ("y", ("a", "b", "c", "group")),
+            ("group", ("a", "b", "c")),
+            ("group", ("a", "b", "c", "other")),
+            ("y", ("a", "b", "collinear")),
+            ("y", ("a", "constant")),
+        ]
+
+        scores = []
+        for scale in (1, 1e-6, 1e3, 1e6):
+            data = pd.DataFrame(X * scale, columns=["a", "b", "c"]).assign(
+                y=y,
+                collinear=lambda df: 2 * df["a"] - df["b"],
+                constant=0.1 * scale,
+                group=pd.Categorical(group),
+                other=pd.Categorical(np.arange(300) % 3),
+            )
+            score = LogLikelihoodCondGauss(data)
+            scores.append([score.local_score(variable, parents) for variable, parents in families])
+
+            # With only continuous variables, the score is the Gaussian log-likelihood up to the ddof of the covariance.
+            assert scores[-1][0] == pytest.approx(
+                LogLikelihoodGauss(data[["y", "a", "b", "c"]]).local_score("y", ("a", "b", "c")), abs=1e-2
+            )
+
+        for scaled_scores in scores[1:]:
+            np.testing.assert_allclose(scaled_scores, scores[0], rtol=1e-6)
