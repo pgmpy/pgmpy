@@ -21,6 +21,7 @@ from pgmpy.ci_tests import (
     PowerDivergence,
     RoysLargestRoot,
     WilksLambda,
+    get_ci_test,
 )
 from pgmpy.ci_tests import TestWiseDeletion as TestWiseDeletionCITest
 from pgmpy.ci_tests._base import _CITestResult
@@ -103,7 +104,7 @@ def test_test_wise_deletion_copies_test_tags():
     assert test.get_tag("assumption:linearity") == Pearsonr.get_class_tag("assumption:linearity")
     assert test.get_tag("assumption:additive_noise") == Pearsonr.get_class_tag("assumption:additive_noise")
     assert test.get_tag("assumption:gaussian_noise") == Pearsonr.get_class_tag("assumption:gaussian_noise")
-    assert TestWiseDeletionCITest.get_class_tag("name") is None
+    assert TestWiseDeletionCITest.get_class_tag("name") == "test_wise_deletion"
     assert TestWiseDeletionCITest.get_class_tag("default_for") is None
 
 
@@ -155,6 +156,13 @@ def test_test_wise_deletion_requires_test_class():
     data = pd.DataFrame({"X": [1, 2], "Y": [2, 1]})
     with pytest.raises(TypeError, match="BaseCITest subclass"):
         TestWiseDeletionCITest(data=data, test=Pearsonr(data=data))
+
+
+def test_test_wise_deletion_requires_test_when_selected_by_name():
+    data = pd.DataFrame({"X": [1.0, 2.0], "Y": [2.0, 1.0]})
+
+    with pytest.raises(ValueError, match="`test` must be provided"):
+        get_ci_test(test="test_wise_deletion", data=data)
 
 
 @pytest.mark.parametrize(("test_class", "Z", "test_kwargs"), CONTINUOUS_TESTS)

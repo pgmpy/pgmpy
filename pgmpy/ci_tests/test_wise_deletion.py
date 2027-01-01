@@ -38,8 +38,8 @@ class TestWiseDeletion(BaseCITest):
     TypeError
         If ``test`` is not a ``BaseCITest`` subclass.
     ValueError
-        If ``test`` does not require data or fewer than two complete rows remain
-        for a query.
+        If ``test`` is not provided, does not require data, or fewer than two
+        complete rows remain for a query.
 
     Examples
     --------
@@ -58,7 +58,7 @@ class TestWiseDeletion(BaseCITest):
     __test__ = False
 
     _tags = {
-        "name": None,
+        "name": "test_wise_deletion",
         "data_types": ["discrete", "continuous", "mixed"],
         "default_for": None,
         "requires_data": True,
@@ -72,10 +72,12 @@ class TestWiseDeletion(BaseCITest):
     def __init__(
         self,
         data: pd.DataFrame,
-        test: type[BaseCITest],
+        test: type[BaseCITest] | None = None,
         test_kwargs: dict | None = None,
         use_cache: bool = True,
     ):
+        if test is None:
+            raise ValueError("`test` must be provided to TestWiseDeletion.")
         if not isinstance(test, type) or not issubclass(test, BaseCITest):
             raise TypeError("`test` must be a BaseCITest subclass.")
         if not test.get_class_tag("requires_data", tag_value_default=True):
