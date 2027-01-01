@@ -2,7 +2,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from pgmpy.structure_score import LogLikelihoodCondGauss, LogLikelihoodGauss
+from pgmpy.structure_score import LogLikelihood, LogLikelihoodCondGauss, LogLikelihoodGauss
 
 
 class TestLogLikelihoodCondGauss:
@@ -117,3 +117,20 @@ class TestLogLikelihoodCondGauss:
 
         for scaled_scores in scores[1:]:
             np.testing.assert_allclose(scaled_scores, scores[0], rtol=1e-6)
+
+    def test_score_missing_target_and_tiny_column(self):
+        # Rows with a missing target are ignored, same as in the discrete log-likelihood.
+        data = pd.DataFrame(
+            {"target": ["a", "a", np.nan, "b", "b", np.nan, "a"], "parent": ["x", "x", "x", "y", "y", "y", "y"]}
+        )
+        for parents in [(), ("parent",)]:
+            assert LogLikelihoodCondGauss(data).local_score("target", parents) == pytest.approx(
+                LogLikelihood(data).local_score("target", parents)
+            )
+
+        # The standard deviation of `tiny` underflows to 0.
+        data = pd.DataFrame({"tiny": [-1e-200, 0.0, 1e-200] * 5, "group": ["u", "v", "w"] * 5})
+        data["y"] = np.random.default_rng(seed=0).normal(size=15)
+        score = LogLikelihoodCondGauss(data)
+        for variable, parents in [("tiny", ()), ("y", ("tiny",)), ("group", ("tiny",))]:
+            assert np.isfinite(score.local_score(variable, parents))

@@ -95,7 +95,8 @@ class LogLikelihoodCondGauss(BaseStructureScore):
         #         are not rescaled.
         scale = pd.Series(1.0, index=reference.columns)
         if reference.shape[0] > reference.shape[1]:
-            scale = reference.std().where(reference.max() > reference.min(), 1.0)
+            std = reference.std()
+            scale = std.where((reference.max() > reference.min()) & (std > 0), 1.0)
 
         # Step 2: Compute the density on standardized columns, as the singularity checks in `_adjusted_cov` and scipy
         #         use absolute tolerances.
@@ -162,8 +163,9 @@ class LogLikelihoodCondGauss(BaseStructureScore):
 
             log_like = 0
             for df_d2 in groups:
-                for _, df_d1d2 in df_d2.groupby(d1, observed=True):
-                    log_like += df_d1d2.shape[0] * np.log(df_d1d2.shape[0] / df_d2.shape[0])
+                n_observed = df_d2[d1].count()
+                for _, df_d1d2 in df_d2.groupby([d1], observed=True):
+                    log_like += df_d1d2.shape[0] * np.log(df_d1d2.shape[0] / n_observed)
                     if len(c) > 0:
                         df_c = df_d1d2.loc[:, c]
                         log_like += np.sum(self._log_density(x=df_c, reference=df_c))
