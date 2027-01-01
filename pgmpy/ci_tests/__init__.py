@@ -15,6 +15,7 @@ from .pearsonr_equivalence import PearsonrEquivalence
 from .pillai_trace import PillaiTrace
 from .power_divergence import PowerDivergence
 from .roys_largest_root import RoysLargestRoot
+from .test_wise_deletion import TestWiseDeletion
 from .wilks_lambda import WilksLambda
 
 __all__ = [
@@ -36,5 +37,6 @@ __all__ = [
     "PillaiTrace",
     "PowerDivergence",
     "RoysLargestRoot",
+    "TestWiseDeletion",
     "WilksLambda",
 ]
