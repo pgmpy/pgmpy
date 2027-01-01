@@ -215,6 +215,23 @@ class TestNETWriter:
         asia = load_model("bnlearn/asia")
         return NETWriter(asia)
 
+    def test_state_name_with_space_warns(self):
+        model = DiscreteBayesianNetwork([("A", "B")])
+        model.add_cpds(
+            TabularCPD("A", 2, [[0.3], [0.7]], state_names={"A": ["very low", "very high"]}),
+            TabularCPD(
+                "B",
+                2,
+                [[0.9, 0.2], [0.1, 0.8]],
+                evidence=["A"],
+                evidence_card=[2],
+                state_names={"A": ["very low", "very high"], "B": ["no", "yes"]},
+            ),
+        )
+
+        with pytest.warns(UserWarning, match="contains a space"):
+            NETWriter(model).write(os.path.join(tempfile.mkdtemp(), "model.net"))
+
     def test_get_variables(self, writer):
         assert writer.get_variables() == ["asia", "tub", "smoke", "lung", "bronc", "either", "xray", "dysp"]
 
