@@ -4,11 +4,11 @@ from itertools import chain, pairwise, product
 import networkx as nx
 import numpy as np
 from networkx.algorithms.dag import descendants
+from sklearn.linear_model import LinearRegression
 from tqdm.auto import tqdm
 
 from pgmpy import config
 from pgmpy.base import DAG
-from pgmpy.estimators.LinearModel import LinearEstimator
 from pgmpy.factors.discrete import DiscreteFactor
 from pgmpy.identification import Adjustment
 from pgmpy.models import (
@@ -725,7 +725,6 @@ class CausalInference:
         data,
         estimand_strategy="smallest",
         estimator_type="linear",
-        **kwargs,
     ):
         """
         Estimate the average treatment effect (ATE) of X on Y.
@@ -742,23 +741,12 @@ class CausalInference:
             All observed data for this Bayesian Network.
 
         estimand_strategy : str or frozenset
-            Either specify a specific backdoor adjustment set or a strategy.
-            Use ``"smallest"`` to select the smallest estimand of observed
-            variables, or ``"all"`` to estimate the ATE from every identified
-            estimand.
+            Either specify a specific backdoor adjustment set or a strategy. Use ``"smallest"`` to select the smallest
+            estimand of observed variables, or ``"all"`` to estimate the ATE from every identified estimand.
 
         estimator_type : str
-            The type of model to be used to estimate the ATE.
-            All linear regression classes in statsmodels are available,
-            including ``GLS`` for generalized least squares, ``OLS`` for
-            ordinary least squares, and ``WLS`` for weighted least squares.
-            Specify a class by its acronym or use ``"linear"`` as an alias
-            for ``OLS``.
-
-        **kwargs : dict
-            Keyword arguments specific to the selected estimator. For linear
-            estimators, ``missing`` can be ``"none"``, ``"drop"``, or
-            ``"raise"``.
+            The type of model to be used to estimate the ATE. Only ``"linear"`` is supported, which uses
+            :class:`sklearn.linear_model.LinearRegression`.
 
         Returns
         -------
@@ -795,10 +783,10 @@ class CausalInference:
                     if estimand_strategy == "smallest":
                         adjustment_sets = frozenset({self._simple_decision(adjustment_sets)})
 
-                if estimator_type == "linear":
-                    self.estimator = LinearEstimator(self.model)
-
-                ate = [self.estimator.fit(X=x1, Y=x2, Z=s, data=data, **kwargs)._get_ate() for s in adjustment_sets]
+                ate = []
+                for adjustment_set in adjustment_sets:
+                    model = LinearRegression().fit(X=data[[x1, *adjustment_set]], y=data[x2])
+                    ate.append(model.coef_[0])
                 causal_effect.append(np.mean(ate))
             all_path_effects.append(np.prod(causal_effect))
         return np.sum(all_path_effects)

@@ -137,6 +137,10 @@ class TestLGBNMethods:
         with pytest.raises(ValueError):
             self.model.check_model()
 
+        self.model.add_cpds(LinearGaussianCPD("x4", [4], 3, ["x1"]))
+        with pytest.raises(ValueError, match="`beta` of the CPD for x4"):
+            self.model.check_model()
+
     def test_not_implemented_methods(self):
         with pytest.raises(ValueError):
             self.model.get_cardinality("x1")
