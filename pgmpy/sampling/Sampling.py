@@ -1,14 +1,15 @@
 import itertools
 from collections import namedtuple
+from collections.abc import Hashable, Iterable, Iterator, Mapping
 
 import numpy as np
 import pandas as pd
 from tqdm.auto import tqdm
 
 from pgmpy import config
-from pgmpy.factors import factor_product
 from pgmpy.models import DiscreteBayesianNetwork, DiscreteMarkovNetwork, MarkovChain
 from pgmpy.sampling import BayesianModelInference, _return_samples
+from pgmpy.utils import compat_fns
 from pgmpy.utils._random import _rename_to_rng
 from pgmpy.utils.mathext import sample_discrete, sample_discrete_maps
 
@@ -408,6 +409,13 @@ class GibbsSampling(MarkovChain):
     model: DiscreteBayesianNetwork or DiscreteMarkovNetwork
         Model from which variables are inherited and transition probabilities computed.
 
+    Notes
+    -----
+    Each sweep updates one variable at a time. With deterministic relationships, the
+    chain may be unable to reach every assignment consistent with the evidence.
+    For example, if observing a child forces two binary parents to be equal, a chain
+    starting at (0, 0) cannot reach (1, 1) by changing one parent at a time.
+
     Examples
     --------
     Initialization from a DiscreteBayesianNetwork object:
@@ -453,18 +461,7 @@ class GibbsSampling(MarkovChain):
         self.latents = model.latents
         self.cardinalities = {var: model.get_cpds(var).variable_card for var in self.variables}
 
-        for var in self.variables:
-            other_vars = [v for v in self.variables if var != v]
-            other_cards = [self.cardinalities[v] for v in other_vars]
-            kernel = {}
-            factors = [cpd.to_factor() for cpd in model.cpds if var in cpd.scope()]
-            factor = factor_product(*factors)
-            scope = set(factor.scope())
-            for tup in itertools.product(*[range(card) for card in other_cards]):
-                states = [State(v, s) for v, s in zip(other_vars, tup) if v in scope]
-                reduced_factor = factor.reduce(states, inplace=False)
-                kernel[tup] = reduced_factor.values / sum(reduced_factor.values)
-            self.transition_models[var] = kernel
+        self._build_kernels([cpd.to_factor() for cpd in model.cpds])
 
     def _get_kernel_from_markov_model(self, model):
         """
@@ -479,38 +476,137 @@ class GibbsSampling(MarkovChain):
         """
         self.variables = np.array(model.nodes())
         self.latents = model.latents
-        factors_dict = {var: [] for var in self.variables}
-        for factor in model.get_factors():
-            for var in factor.scope():
-                factors_dict[var].append(factor)
+        self.cardinalities = model.get_cardinality()
+        self._build_kernels([factor.copy() for factor in model.get_factors()])
 
-        # Take factor product
-        factors_dict = {
-            var: factor_product(*factors) if len(factors) > 1 else factors[0] for var, factors in factors_dict.items()
-        }
-        self.cardinalities = {var: factors_dict[var].get_cardinality([var])[var] for var in self.variables}
+    def _build_kernels(self, factors) -> None:
+        """Construct full conditionals indexed by the positions of the other variables' states."""
+        # Step 1: Record hard constraints and combine likelihoods in log space.
+        self._constraints = []
+        for factor in factors:
+            support = compat_fns.to_numpy(factor.values > 0)
+            if not support.all():
+                self._constraints.append((factor.scope(), support))
+            with np.errstate(divide="ignore"):
+                factor.values = compat_fns.get_compute_backend().log(factor.values)
 
+        # Step 2: Index factor axes directly since integer state names can differ from positions.
         for var in self.variables:
-            other_vars = [v for v in self.variables if var != v]
-            other_cards = [self.cardinalities[v] for v in other_vars]
+            related = [factor for factor in factors if var in factor.scope()]
+            log_joint = sum(related[1:], related[0])
+            others = [v for v in self.variables if v != var]
             kernel = {}
-            factor = factors_dict[var]
-            scope = set(factor.scope())
-            for tup in itertools.product(*[range(card) for card in other_cards]):
-                states = [State(first_var, s) for first_var, s in zip(other_vars, tup) if first_var in scope]
-                reduced_factor = factor.reduce(states, inplace=False)
-                kernel[tup] = reduced_factor.values / sum(reduced_factor.values)
+            for values in itertools.product(*(range(self.cardinalities[v]) for v in others)):
+                assignment = dict(zip(others, values))
+                index = tuple(assignment.get(v, slice(None)) for v in log_joint.scope())
+                log_weights = log_joint.values[index]
+                maximum = log_weights.max()
+                if maximum == -np.inf:
+                    kernel[values] = compat_fns.exp(log_weights)
+                else:
+                    weights = compat_fns.exp(log_weights - maximum)
+                    kernel[values] = weights / weights.sum()
             self.transition_models[var] = kernel
 
+    def _validate_assignment(self, values: Mapping[Hashable, int], name: str) -> dict[Hashable, int]:
+        """Validate assignments and convert boolean indices to integers before slicing factors."""
+        indices = {}
+        for var, value in values.items():
+            if var not in self.cardinalities:
+                raise ValueError(f"{name} contains unknown variable {var!r}.")
+            if not isinstance(value, (int, np.integer, np.bool_)):
+                raise TypeError(f"{name} for {var!r} must be an integer state index.")
+            if not 0 <= value < self.cardinalities[var]:
+                raise ValueError(f"{name} for {var!r} must be in [0, {self.cardinalities[var]}).")
+            indices[var] = int(value)
+        return indices
+
+    def _find_completion(self, fixed: dict[Hashable, int]) -> dict[Hashable, int] | None:
+        """Prune partial assignments as soon as a factor has no compatible positive entry."""
+        for scope, support in self._constraints:
+            index = tuple(fixed.get(var, slice(None)) for var in scope)
+            if not support[index].any():
+                return None
+
+        # Variables outside the constrained factors can keep their current values.
+        remaining = (var for scope, _ in self._constraints for var in scope if var not in fixed)
+        var = next(remaining, None)
+        if var is None:
+            return fixed
+
+        for value in range(self.cardinalities[var]):
+            result = self._find_completion({**fixed, var: value})
+            if result is not None:
+                return result
+        return None
+
+    def _initialize_chain(
+        self,
+        start_state: Iterable[tuple[Hashable, int]] | Mapping[Hashable, int] | None,
+        evidence: Mapping[Hashable, int] | None,
+        rng: np.random.Generator,
+    ) -> list[State]:
+        """Prepare a separate state for each sampling call."""
+        # Step 1: Validate observations and the explicit start before changing the chain.
+        if evidence is None:
+            evidence = {}
+        if not isinstance(evidence, Mapping):
+            raise TypeError("evidence must be a mapping of variables to state indices.")
+        evidence = self._validate_assignment(evidence, "evidence")
+        if start_state is not None:
+            values = self._validate_assignment(dict(start_state), "start_state")
+            if values.keys() != self.cardinalities.keys():
+                raise ValueError("start_state must specify every variable.")
+            if any(values[var] != value for var, value in evidence.items()):
+                raise ValueError("start_state conflicts with evidence.")
+        else:
+            state = self.state[:] if self.state is not None else self._random_state(rng)
+            if not evidence:
+                return state
+            values = dict(state)
+
+        # Step 2: Keep the initial assignment when possible. Only repair implicit starts.
+        values.update(evidence)
+        if evidence and self._find_completion(values) is None:
+            if start_state is not None:
+                raise ValueError("The supplied start_state has zero probability.")
+            completion = self._find_completion(dict(evidence))
+            if completion is None:
+                raise ValueError("The supplied evidence has zero probability.")
+            values.update(completion)
+
+        return [State(var, int(values[var])) for var in self.variables]
+
+    def _gibbs_step(self, state: list[State], positions: list[int], rng: np.random.Generator) -> None:
+        """Resample each unobserved variable conditional on the rest of the chain."""
+        for i in positions:
+            var = state[i].var
+            other_st = tuple(st for v, st in state if var != v)
+            next_st = sample_discrete(
+                list(range(self.cardinalities[var])),
+                self.transition_models[var][other_st],
+                rng=rng,
+            )[0]
+            state[i] = State(var, next_st)
+
     @_rename_to_rng("seed")
-    def sample(self, start_state=None, size=1, rng: int | np.random.Generator | None = None, include_latents=False):
+    def sample(
+        self,
+        start_state: Iterable[tuple[Hashable, int]] | Mapping[Hashable, int] | None = None,
+        size: int = 1,
+        rng: int | np.random.Generator | None = None,
+        include_latents: bool = False,
+        *,
+        evidence: Mapping[Hashable, int] | None = None,
+    ) -> pd.DataFrame:
         """
         Sample from the Markov Chain.
 
         Parameters
         ----------
         start_state: dict or array-like iterable
-            Representing the starting states of the variables. If None is passed, a random start_state is chosen.
+            Complete initial assignment, which must agree with any evidence. If omitted, continue the previous
+            chain or initialize a new one randomly.
 
         size: int
             Number of samples to be generated.
@@ -526,10 +622,16 @@ class GibbsSampling(MarkovChain):
         include_latents: boolean
             Whether to include the latent variable values in the generated samples.
 
+        evidence: mapping, optional
+            Variables and their zero-based integer state indices to hold fixed throughout this call.
+            The observations must have positive joint probability. If the current state becomes impossible
+            after applying the observations, the sampler searches for a compatible initial assignment.
+            An explicitly supplied start_state must already be compatible.
+
         Returns
         -------
         sampled: pandas.DataFrame
-            The generated samples
+            The generated samples, including the initial state in the first row.
 
         Examples
         --------
@@ -547,44 +649,45 @@ class GibbsSampling(MarkovChain):
         1  1  1  0
         2  1  1  1
         3  0  1  0
+        >>> samples = gibbs.sample(size=10, evidence={"B": 1}, rng=42)
+        >>> bool((samples["B"] == 1).all())
+        True
         """
         rng = np.random.default_rng(rng)
-
-        if start_state is None and self.state is None:
-            self.state = self._random_state(rng)
-        elif start_state is not None:
-            self.set_start_state(start_state)
+        state = self._initialize_chain(start_state, evidence, rng)
+        positions = [i for i, (var, _) in enumerate(state) if not evidence or var not in evidence]
 
         types = [(str(var_name), "int") for var_name in self.variables]
         sampled = np.zeros(size, dtype=types).view(np.recarray)
-        sampled[0] = tuple(st for var, st in self.state)
+        sampled[0] = tuple(st for var, st in state)
         for i in tqdm(range(size - 1)):
-            for j, (var, st) in enumerate(self.state):
-                other_st = tuple(st for v, st in self.state if var != v)
-                next_st = sample_discrete(
-                    list(range(self.cardinalities[var])),
-                    self.transition_models[var][other_st],
-                    rng=rng,
-                )[0]
-                self.state[j] = State(var, next_st)
-            sampled[i + 1] = tuple(st for var, st in self.state)
+            self._gibbs_step(state, positions, rng)
+            sampled[i + 1] = tuple(st for var, st in state)
+        self.state = state
 
         samples_df = _return_samples(sampled)
         if not include_latents:
-            samples_df = samples_df.drop(self.latents, axis=1)
+            samples_df = samples_df.drop(columns=[str(var) for var in self.latents])
         return samples_df
 
     @_rename_to_rng("seed")
     def generate_sample(
-        self, start_state=None, size=1, include_latents=False, rng: int | np.random.Generator | None = None
-    ):
+        self,
+        start_state: Iterable[tuple[Hashable, int]] | Mapping[Hashable, int] | None = None,
+        size: int = 1,
+        include_latents: bool = False,
+        rng: int | np.random.Generator | None = None,
+        *,
+        evidence: Mapping[Hashable, int] | None = None,
+    ) -> Iterator[list[State]]:
         """
-        Generator version of self.sample
+        Yield one state after each complete Gibbs sweep.
 
         Parameters
         ----------
         start_state: dict or array-like iterable
-            Representing the starting states of the variables. If None is passed, a random start_state is chosen.
+            Complete initial assignment, which must agree with any evidence. If omitted, continue the previous
+            chain or initialize a new one randomly.
         size: int
             Number of samples to be generated.
         include_latents: boolean
@@ -597,8 +700,14 @@ class GibbsSampling(MarkovChain):
                 Replaces ``seed``, which is deprecated and will be removed in v2.0. None no longer follows
                 ``np.random.seed``.
 
-        Returns
-        -------
+        evidence: mapping, optional
+            Variables and their zero-based integer state indices to hold fixed throughout this call.
+            The observations must have positive joint probability. If the current state becomes impossible
+            after applying the observations, the sampler searches for a compatible initial assignment.
+            An explicitly supplied start_state must already be compatible.
+
+        Yields
+        ------
         List of State namedtuples, representing the assignment to all variables of the model.
 
         Examples
@@ -619,24 +728,18 @@ class GibbsSampling(MarkovChain):
         [State(var=np.str_('A'), state=np.int64(1)),
          State(var=np.str_('B'), state=np.int64(1)),
          State(var=np.str_('C'), state=np.int64(1))]]
+        >>> gen = gibbs.generate_sample(size=3, evidence={"B": 0}, rng=42)
+        >>> all(dict(state)["B"] == 0 for state in gen)
+        True
         """
         rng = np.random.default_rng(rng)
+        state = self._initialize_chain(start_state, evidence, rng)
+        positions = [i for i, (var, _) in enumerate(state) if not evidence or var not in evidence]
 
-        if start_state is None and self.state is None:
-            self.state = self._random_state(rng)
-        elif start_state is not None:
-            self.set_start_state(start_state)
-
-        for i in range(size):
-            for j, (var, st) in enumerate(self.state):
-                other_st = tuple(st for v, st in self.state if var != v)
-                next_st = sample_discrete(
-                    list(range(self.cardinalities[var])),
-                    self.transition_models[var][other_st],
-                    rng=rng,
-                )[0]
-                self.state[j] = State(var, next_st)
+        for _ in range(size):
+            self._gibbs_step(state, positions, rng)
+            self.state = state
             if include_latents:
                 yield self.state[:]
             else:
-                yield [s for s in self.state if i not in self.latents]
+                yield [s for s in self.state if s.var not in self.latents]
