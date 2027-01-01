@@ -198,3 +198,130 @@ def test_seeded_start_state_is_reproducible():
     assert np.array_equal(
         np.asarray(GibbsSampling(model).sample(size=3, rng=1)), np.asarray(GibbsSampling(model).sample(size=3, rng=1))
     )
+
+
+def test_conditional_samples(gibbs, bayesian_model):
+    evidence = {"grade": 0, "intel": 0}
+    samples = gibbs.sample(size=5001, evidence=evidence, rng=42)
+    for var, value in evidence.items():
+        assert (samples[var] == value).all()
+
+    posterior = VariableElimination(bayesian_model).query(["diff"], evidence=evidence, show_progress=False)
+    # P(diff=1 | grade=0, intel=0) = 0.4 * 0.9 / (0.6 * 0.3 + 0.4 * 0.9).
+    expected = posterior.values[1].item()
+    assert expected == pytest.approx(2 / 3)
+    assert samples["diff"].iloc[1:].mean() == pytest.approx(expected, abs=0.03)
+
+    # The generator starts after the first sweep, whereas sample includes the initial state.
+    generated = GibbsSampling(bayesian_model).generate_sample(size=10, evidence=evidence, rng=42)
+    assert [dict(state) for state in generated] == samples.iloc[1:11].to_dict("records")
+
+
+@pytest.mark.parametrize("model_type", [DiscreteBayesianNetwork, DiscreteMarkovNetwork])
+def test_evidence_uses_state_indices(model_type):
+    model = model_type([("A", "B")])
+    names = {"A": [1, 0], "B": [1, 0]}
+    if model_type is DiscreteBayesianNetwork:
+        model.add_cpds(
+            TabularCPD("A", 2, [[0.5], [0.5]], state_names={"A": names["A"]}),
+            TabularCPD("B", 2, [[0.9, 0.1], [0.1, 0.9]], evidence=["A"], evidence_card=[2], state_names=names),
+        )
+    else:
+        model.add_factors(DiscreteFactor(["A", "B"], [2, 2], [9, 1, 1, 9], state_names=names))
+    samples = GibbsSampling(model).sample(size=2001, evidence={"B": 0}, rng=42)
+    assert (samples["B"] == 0).all()
+    assert samples["A"].iloc[1:].mean() == pytest.approx(0.1, abs=0.03)
+
+
+def test_evidence_per_call(markov_model):
+    gibbs = GibbsSampling(markov_model)
+    start = [State("A", 0), State("B", 2), State("C", 3), State("D", 0)]
+    assert gibbs.sample(start, size=3, evidence=dict(start), rng=42).to_dict("records") == [dict(start)] * 3
+    assert gibbs.sample(size=1, evidence={"B": 0}, rng=42).iloc[0]["B"] == 0
+    generated = gibbs.generate_sample(size=5, evidence={"B": 1}, rng=42)
+    assert dict(next(generated))["B"] == 1
+    gibbs.sample(size=2, evidence={"B": 2}, rng=42)
+    assert [dict(state)["B"] for state in generated] == [1] * 4
+    assert gibbs.sample(size=50, rng=42)["B"].nunique() > 1
+    assert (
+        GibbsSampling(markov_model)
+        .sample(size=5, evidence={}, rng=42)
+        .equals(GibbsSampling(markov_model).sample(size=5, rng=42))
+    )
+
+
+@pytest.mark.parametrize(
+    ("evidence", "error"),
+    [
+        ({"unknown": 0}, ValueError),
+        ({"grade": -1}, ValueError),
+        ({"grade": 3}, ValueError),
+        ({"grade": 1.5}, TypeError),
+        ([("grade", 1)], TypeError),
+    ],
+)
+def test_invalid_evidence(gibbs, evidence, error):
+    with pytest.raises(error, match="^evidence"):
+        gibbs.sample(evidence=evidence, rng=42)
+    with pytest.raises(error, match="^evidence"):
+        next(gibbs.generate_sample(evidence=evidence, rng=42))
+    assert gibbs.state is None
+
+
+def test_evidence_start_state(gibbs):
+    start = [State("grade", 2), State("intel", 0), State("diff", 1)]
+    with pytest.raises(ValueError, match="conflict"):
+        gibbs.sample(start, evidence={"grade": 1}, rng=42)
+    for invalid in ({"intel": -1}, {"intel": 2}, {"extra": 1}):
+        with pytest.raises(ValueError, match="start_state"):
+            gibbs.sample({**dict(start), **invalid}, evidence={"grade": 2}, rng=42)
+    with pytest.raises(ValueError, match="start_state"):
+        gibbs.sample({"grade": 2}, evidence={"grade": 2}, rng=42)
+    with pytest.raises(TypeError, match="start_state"):
+        gibbs.sample({**dict(start), "intel": 0.5}, evidence={"grade": 2}, rng=42)
+    assert gibbs.state is None
+    samples = gibbs.sample(start, size=5, evidence={"grade": 2}, rng=42)
+    assert samples.iloc[0].to_dict() == dict(start)
+    assert (samples["grade"] == 2).all()
+
+
+def test_zero_probability_evidence(bayesian_model_sprinkler):
+    gibbs = GibbsSampling(bayesian_model_sprinkler)
+    for wet in (1, True, np.bool_(True)):
+        with pytest.raises(ValueError, match="zero probability"):
+            gibbs.sample(evidence={"Sprinkler": 0, "Rain": 0, "Wet_Grass": wet}, rng=42)
+    assert gibbs.state is None
+    start = {"Cloudy": 0, "Sprinkler": 0, "Rain": 0, "Wet_Grass": 1}
+    with pytest.raises(ValueError, match="start_state has zero probability"):
+        gibbs.sample(start, evidence={"Wet_Grass": 1}, rng=42)
+    dry = {"Sprinkler": False, "Rain": False, "Wet_Grass": False}
+    assert dict(next(gibbs.generate_sample(evidence=dry, rng=42)))["Wet_Grass"] == 0
+    samples = gibbs.sample(size=10, evidence={"Wet_Grass": 1}, rng=42)
+    assert (samples["Wet_Grass"] == 1).all()
+    assert (samples["Sprinkler"] | samples["Rain"]).all()
+
+
+@pytest.mark.parametrize(("parent", "child"), [("A", "B"), (0, 1)])
+def test_latent_evidence(parent, child):
+    model = DiscreteBayesianNetwork([(parent, child)], latents={parent})
+    model.add_cpds(
+        TabularCPD(parent, 2, [[0.5], [0.5]]),
+        TabularCPD(child, 2, [[1, 0], [0, 1]], evidence=[parent], evidence_card=[2]),
+    )
+    gibbs = GibbsSampling(model)
+    evidence = {parent: 1}
+    assert gibbs.sample(evidence=evidence, rng=42).to_dict("records") == [{str(child): 1}]
+    assert dict(next(gibbs.generate_sample(evidence=evidence, rng=42))) == {child: 1}
+    assert dict(next(gibbs.generate_sample(evidence=evidence, include_latents=True, rng=42)))[parent] == 1
+
+
+def test_rare_evidence():
+    model = DiscreteBayesianNetwork([("A", "B"), ("A", "C")])
+    model.add_cpds(TabularCPD("A", 2, [[0.5], [0.5]]))
+    likelihoods = np.array([[1, 1], [1e-200, 2e-200]])
+    for child in ("B", "C"):
+        model.add_cpds(TabularCPD(child, 2, likelihoods, evidence=["A"], evidence_card=[2]))
+
+    # Each observed child doubles the odds of A=1, even though the product underflows.
+    samples = GibbsSampling(model).sample(size=2001, evidence={"B": 1, "C": 1}, rng=42)
+    assert samples["A"].iloc[1:].mean() == pytest.approx(4 / 5, abs=0.03)
