@@ -86,6 +86,31 @@ class LogLikelihoodCondGauss(BaseStructureScore):
             df_cov = df_cov + 1e-6
         return df_cov
 
+    @staticmethod
+    def _log_density(x: pd.DataFrame, reference: pd.DataFrame) -> np.ndarray:
+        """
+        Log-density of the rows of `x` under the Gaussian distribution estimated from `reference`.
+        """
+        # Step 1: Get the scale of each column. Constant columns and samples too small for a full rank covariance matrix
+        #         are not rescaled.
+        scale = pd.Series(1.0, index=reference.columns)
+        if reference.shape[0] > reference.shape[1]:
+            std = reference.std()
+            scale = std.where((reference.max() > reference.min()) & (std > 0), 1.0)
+
+        # Step 2: Compute the density on standardized columns, as the singularity checks in `_adjusted_cov` and scipy
+        #         use absolute tolerances.
+        mean = reference.mean(axis=0)
+        log_density = multivariate_normal.logpdf(
+            x=(x - mean) / scale,
+            mean=np.zeros(len(mean)),
+            cov=LogLikelihoodCondGauss._adjusted_cov((reference - mean) / scale),
+            allow_singular=True,
+        )
+
+        # Step 3: Transform the density back to the original units.
+        return log_density - np.log(scale).sum()
+
     def _cat_parents_product(self, parents: tuple[Hashable, ...]) -> int:
         k = 1
         for pa in parents:
@@ -120,115 +145,31 @@ class LogLikelihoodCondGauss(BaseStructureScore):
             c1 = variable
             c2, d = split_by_type(parents, self.dtypes)
 
-            if len(d) == 0:
-                if len(c2) == 0:
-                    p_c1c2_d = multivariate_normal.pdf(
-                        x=df,
-                        mean=df.mean(axis=0),
-                        cov=LogLikelihoodCondGauss._adjusted_cov(df),
-                        allow_singular=True,
-                    )
-                    return np.sum(np.log(p_c1c2_d))
-                else:
-                    p_c1c2_d = multivariate_normal.pdf(
-                        x=df,
-                        mean=df.mean(axis=0),
-                        cov=LogLikelihoodCondGauss._adjusted_cov(df),
-                        allow_singular=True,
-                    )
-                    df_c2 = df.loc[:, c2]
-                    p_c2_d = np.maximum(
-                        1e-8,
-                        multivariate_normal.pdf(
-                            x=df_c2,
-                            mean=df_c2.mean(axis=0),
-                            cov=LogLikelihoodCondGauss._adjusted_cov(df_c2),
-                            allow_singular=True,
-                        ),
-                    )
+            groups = [df] if len(d) == 0 else [df_d for _, df_d in df.groupby(d, observed=True)]
 
-                    return np.sum(np.log(p_c1c2_d / p_c2_d))
-            else:
-                log_like = 0
-                for d_states, df_d in df.groupby(d, observed=True):
-                    p_c1c2_d = multivariate_normal.pdf(
-                        x=df_d.loc[:, [c1] + c2],
-                        mean=df_d.loc[:, [c1] + c2].mean(axis=0),
-                        cov=LogLikelihoodCondGauss._adjusted_cov(df_d.loc[:, [c1] + c2]),
-                        allow_singular=True,
-                    )
-                    if len(c2) == 0:
-                        p_c2_d = 1
-                    else:
-                        p_c2_d = np.maximum(
-                            1e-8,
-                            multivariate_normal.pdf(
-                                x=df_d.loc[:, c2],
-                                mean=df_d.loc[:, c2].mean(axis=0),
-                                cov=LogLikelihoodCondGauss._adjusted_cov(df_d.loc[:, c2]),
-                                allow_singular=True,
-                            ),
-                        )
-
-                    log_like += np.sum(np.log(p_c1c2_d / p_c2_d))
-                return log_like
+            log_like = 0
+            for df_d in groups:
+                df_c1c2 = df_d.loc[:, [c1] + c2]
+                log_like += np.sum(self._log_density(x=df_c1c2, reference=df_c1c2))
+                if len(c2) > 0:
+                    df_c2 = df_d.loc[:, c2]
+                    log_like -= np.sum(self._log_density(x=df_c2, reference=df_c2))
+            return log_like
 
         else:
             d1 = variable
             c, d2 = split_by_type(parents, self.dtypes)
+            groups = [df] if len(d2) == 0 else [df_d2 for _, df_d2 in df.groupby(d2, observed=True)]
 
             log_like = 0
-            for d_states, df_d1d2 in df.groupby([d1] + d2, observed=True):
-                if len(c) == 0:
-                    p_c_d1d2 = 1
-                else:
-                    p_c_d1d2 = multivariate_normal.pdf(
-                        x=df_d1d2.loc[:, c],
-                        mean=df_d1d2.loc[:, c].mean(axis=0),
-                        cov=LogLikelihoodCondGauss._adjusted_cov(df_d1d2.loc[:, c]),
-                        allow_singular=True,
-                    )
-
-                p_d1d2 = np.repeat(df_d1d2.shape[0] / df.shape[0], df_d1d2.shape[0])
-
-                if len(d2) == 0:
-                    if len(c) == 0:
-                        p_c_d2 = 1
-                    else:
-                        p_c_d2 = np.maximum(
-                            1e-8,
-                            multivariate_normal.pdf(
-                                x=df_d1d2.loc[:, c],
-                                mean=df.loc[:, c].mean(axis=0),
-                                cov=LogLikelihoodCondGauss._adjusted_cov(df.loc[:, c]),
-                                allow_singular=True,
-                            ),
-                        )
-
-                    log_like += np.sum(np.log(p_c_d1d2 * p_d1d2 / p_c_d2))
-                else:
-                    if len(c) == 0:
-                        p_c_d2 = 1
-                    else:
-                        df_d2 = df
-                        for var, state in zip(d2, d_states[1:]):
-                            df_d2 = df_d2.loc[df_d2[var] == state]
-
-                        p_c_d2 = np.maximum(
-                            1e-8,
-                            multivariate_normal.pdf(
-                                x=df_d1d2.loc[:, c],
-                                mean=df_d2.loc[:, c].mean(axis=0),
-                                cov=LogLikelihoodCondGauss._adjusted_cov(df_d2.loc[:, c]),
-                                allow_singular=True,
-                            ),
-                        )
-
-                    p_d2 = df.groupby(d2, observed=True).count() / df.shape[0]
-                    for var, value in zip(d2, d_states[1:]):
-                        p_d2 = p_d2.loc[p_d2.index.get_level_values(var) == value]
-
-                    log_like += np.sum(np.log((p_c_d1d2 * p_d1d2) / (p_c_d2 * p_d2.values.ravel()[0])))
+            for df_d2 in groups:
+                n_observed = df_d2[d1].count()
+                for _, df_d1d2 in df_d2.groupby([d1], observed=True):
+                    log_like += df_d1d2.shape[0] * np.log(df_d1d2.shape[0] / n_observed)
+                    if len(c) > 0:
+                        df_c = df_d1d2.loc[:, c]
+                        log_like += np.sum(self._log_density(x=df_c, reference=df_c))
+                        log_like -= np.sum(self._log_density(x=df_c, reference=df_d2.loc[:, c]))
             return log_like
 
     def _local_score(self, variable: Hashable, parents: tuple[Hashable, ...]) -> float:
