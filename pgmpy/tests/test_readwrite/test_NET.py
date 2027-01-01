@@ -215,6 +215,32 @@ class TestNETWriter:
         asia = load_model("bnlearn/asia")
         return NETWriter(asia)
 
+    @pytest.mark.parametrize(
+        ("state_name", "described"),
+        [
+            ("very low", "a space"),
+            ("(low", "an opening parenthesis"),
+            ("low)", "a closing parenthesis"),
+            ("(low)", "an opening parenthesis, a closing parenthesis"),
+        ],
+    )
+    def test_state_name_that_cannot_be_read_back_warns(self, state_name, described):
+        model = DiscreteBayesianNetwork([("A", "B")])
+        model.add_cpds(
+            TabularCPD("A", 2, [[0.3], [0.7]], state_names={"A": [state_name, "other"]}),
+            TabularCPD(
+                "B",
+                2,
+                [[0.9, 0.2], [0.1, 0.8]],
+                evidence=["A"],
+                evidence_card=[2],
+                state_names={"A": [state_name, "other"], "B": ["no", "yes"]},
+            ),
+        )
+
+        with pytest.warns(UserWarning, match=described):
+            NETWriter(model).write(os.path.join(tempfile.mkdtemp(), "model.net"))
+
     def test_get_variables(self, writer):
         assert writer.get_variables() == ["asia", "tub", "smoke", "lung", "bronc", "either", "xray", "dysp"]
 

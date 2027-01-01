@@ -238,8 +238,8 @@ class NETWriter(BaseWriter):
         Warns
         -----
         UserWarning
-            If a state name contains a comma and cannot be read back correctly
-            by pgmpy's NETReader.
+            If a state name contains a space, a comma or a parenthesis and
+            therefore cannot be read back correctly by pgmpy's NETReader.
 
         Examples
         --------
@@ -260,9 +260,17 @@ class NETWriter(BaseWriter):
             variable_states[variable] = []
             for state in cpd.state_names[variable]:
                 state_str = str(state)
-                if "," in state_str:
+                unsupported = [char for char in " ,()" if char in state_str]
+                if unsupported:
+                    described = {
+                        " ": "a space",
+                        ",": "a comma",
+                        "(": "an opening parenthesis",
+                        ")": "a closing parenthesis",
+                    }
+                    found = ", ".join(described[char] for char in unsupported)
                     _warn_external(
-                        f"State name {state_str!r} for variable {variable!r} contains a comma "
+                        f"State name {state_str!r} for variable {variable!r} contains {found} "
                         "and cannot be read back correctly by pgmpy's NETReader. "
                         "Rename the state if pgmpy round-trip compatibility is required.",
                         UserWarning,
