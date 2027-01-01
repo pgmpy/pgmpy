@@ -36,4 +36,5 @@ Available Tests
    ~pgmpy.ci_tests.PillaiTrace
    ~pgmpy.ci_tests.PowerDivergence
    ~pgmpy.ci_tests.RoysLargestRoot
+   ~pgmpy.ci_tests.TestWiseDeletion
    ~pgmpy.ci_tests.WilksLambda
