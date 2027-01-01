@@ -216,7 +216,7 @@ class TestNETWriter:
         return NETWriter(asia)
 
     @pytest.mark.parametrize(
-        "state_name, described",
+        ("state_name", "described"),
         [
             ("very low", "a space"),
             ("(low", "an opening parenthesis"),
