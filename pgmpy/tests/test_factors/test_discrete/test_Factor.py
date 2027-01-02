@@ -79,6 +79,25 @@ class TestFactorInit:
                 {"x1": {"sn0", "sn0"}, "x2": ["sn0", "sn1"], "x3": ["sn0", "sn1"]},
             )
 
+    def test_class_init_statename_cardinality_mismatch(self):
+        with pytest.raises(ValueError, match="has cardinality 3 but 2 state names"):
+            DiscreteFactor(["x1"], [3], np.ones(3), {"x1": ["sn0", "sn1"]})
+        with pytest.raises(ValueError, match="has cardinality 2 but 3 state names"):
+            DiscreteFactor(["x1"], [2], np.ones(2), {"x1": ["sn0", "sn1", "sn2"]})
+        with pytest.raises(ValueError, match="State names are missing for variable: x2"):
+            DiscreteFactor(["x1", "x2"], [2, 2], np.ones(4), {"x1": ["sn0", "sn1"]})
+        with pytest.raises(ValueError, match="has cardinality 3 but 2 state names"):
+            TabularCPD("x1", 3, [[0.2], [0.3], [0.5]], state_names={"x1": ["sn0", "sn1"]})
+        with pytest.raises(ValueError, match="State names are missing for variable: x2"):
+            TabularCPD(
+                "x1",
+                2,
+                [[0.4, 0.9], [0.6, 0.1]],
+                evidence=["x2"],
+                evidence_card=[2],
+                state_names={"x1": ["sn0", "sn1"]},
+            )
+
     def test_class_init_sizeerror(self):
         with pytest.raises(ValueError):
             DiscreteFactor(["x1", "x2", "x3"], [2, 2, 2], np.ones(9))
@@ -171,9 +190,9 @@ class TestFactorMethods:
             cardinality=[2, 3, 2],
             values=range(12),
             state_names={
-                "x1": ("sn0", "sn1"),
-                "x2": ("sn0", "sn1", "sn2"),
-                "x3": ("sn0", "sn1"),
+                ("x1", 0): ("sn0", "sn1"),
+                ("x2", 0): ("sn0", "sn1", "sn2"),
+                ("x3", 0): ("sn0", "sn1"),
             },
         )
 
@@ -2801,14 +2820,7 @@ class TestTabularCPDMethods:
         sn = {
             "intel": ["low", "medium", "high"],
             "diff": ["low", "high"],
-            "grade": [
-                "grade(0)",
-                "grade(1)",
-                "grade(2)",
-                "grade(3)",
-                "grade(4)",
-                "grade(5)",
-            ],
+            "grade": ["grade(0)", "grade(1)", "grade(2)"],
         }
         self.cpd = TabularCPD(
             "grade",
