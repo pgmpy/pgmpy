@@ -268,6 +268,17 @@ class TestMarkovChain:
         model.add_transition_model("diff", diff_tm)
         assert model.is_stationarity
 
+    def test_is_stationarity_with_sample(self):
+        # A user-provided sample must be used instead of a freshly generated one.
+        model = MC(["x"], [2])
+        model.add_transition_model("x", {0: {0: 0.25, 1: 0.75}, 1: {0: 0.25, 1: 0.75}})
+
+        stationary_sample = pd.DataFrame({"x": [0, 1, 1, 1]})
+        assert model.is_stationarity(sample=stationary_sample, tolerance=0.1)
+
+        non_stationary_sample = pd.DataFrame({"x": [0, 0, 0, 1]})
+        assert not model.is_stationarity(sample=non_stationary_sample, tolerance=0.1)
+
     def test_is_stationarity_failure(self):
         model = MC(["intel", "diff"], [2, 3])
         model.set_start_state([State("intel", 0), State("diff", 2)])
