@@ -215,6 +215,28 @@ class TestXBNReader:
         np_test.assert_array_equal(distribution["c"]["DPIS"], np.array([[0.2, 0.05], [0.8, 0.95]]))
         np_test.assert_array_equal(distribution["c"]["CARDINALITY"], np.array([2]))
 
+    def test_read_preserves_state_names(self):
+        model = DiscreteBayesianNetwork([("Rain", "Wet")])
+        model.add_cpds(
+            TabularCPD("Rain", 2, [[0.2], [0.8]], state_names={"Rain": ["yes", "no"]}),
+            TabularCPD(
+                "Wet",
+                2,
+                [[0.9, 0.1], [0.1, 0.9]],
+                evidence=["Rain"],
+                evidence_card=[2],
+                state_names={"Rain": ["yes", "no"], "Wet": ["damp", "dry"]},
+            ),
+        )
+
+        restored = XMLBeliefNetwork.XBNReader(string=str(XMLBeliefNetwork.XBNWriter(model))).read()
+
+        assert restored.get_cpds("Rain").state_names == {"Rain": ["yes", "no"]}
+        assert restored.get_cpds("Wet").state_names == {
+            "Rain": ["yes", "no"],
+            "Wet": ["damp", "dry"],
+        }
+
     def test_read(self, reader_string, reader_file):
         model = reader_string.read()
         node_expected = {
