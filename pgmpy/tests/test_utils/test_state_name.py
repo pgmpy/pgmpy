@@ -110,7 +110,7 @@ def model_with_state_names(sn2):
         variable="intel",
         variable_card=2,
         values=[[0.3], [0.7]],
-        state_names={"intel": ["poor", "good", "very good"]},
+        state_names={"intel": ["poor", "good"]},
     )
     grade_cpd_state_names = TabularCPD(
         "grade",
@@ -118,7 +118,7 @@ def model_with_state_names(sn2):
         [[0.1, 0.1, 0.1, 0.1], [0.1, 0.1, 0.1, 0.1], [0.8, 0.8, 0.8, 0.8]],
         evidence=["diff", "intel"],
         evidence_card=[2, 2],
-        state_names=sn2,
+        state_names={**sn2, "intel": ["poor", "good"]},
     )
     student_state_names.add_cpds(diff_cpd_state_names, intel_cpd_state_names, grade_cpd_state_names)
 
