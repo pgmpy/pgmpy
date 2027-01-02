@@ -712,6 +712,10 @@ class DynamicBayesianNetwork(DAG):
             parents = self.get_parents(temp_var)
             state_names = self.states.copy()
             state_names[temp_var] = state_names[cpd.variable]
+            # A parent's CPD in the other time slice may not be added yet, so take its states from its counterpart.
+            for parent in parents:
+                if parent not in state_names:
+                    state_names[parent] = state_names[DynamicNode(parent[0], 1 - parent[1])]
             if not any(x.variable == temp_var for x in self.cpds):
                 if all(x[1] == parents[0][1] for x in parents):
                     if parents:

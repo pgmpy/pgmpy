@@ -303,6 +303,23 @@ class TestDynamicBayesianNetworkMethods:
         assert len(self.network.cpds) == 6
         assert self.network.get_cpds(("G", 1)).variable == ("G", 1)
 
+    def test_initialize_initial_state_child_cpd_first(self):
+        a_cpd = TabularCPD(("A", 0), 2, [[0.5], [0.5]], state_names={("A", 0): ["lo", "hi"]})
+        b_cpd = TabularCPD(
+            ("B", 0),
+            2,
+            [[0.4, 0.7], [0.6, 0.3]],
+            evidence=[("A", 0)],
+            evidence_card=[2],
+            state_names={("B", 0): ["no", "yes"], ("A", 0): ["lo", "hi"]},
+        )
+        for cpds in [(a_cpd, b_cpd), (b_cpd, a_cpd)]:
+            dbn = DBN([(("A", 0), ("B", 0))])
+            dbn.add_cpds(*[cpd.copy() for cpd in cpds])
+            dbn.initialize_initial_state()
+            assert dbn.get_cpds(("B", 1)).state_names[("A", 1)] == ["lo", "hi"]
+            assert dbn.get_cpds(("B", 1)).state_names[("B", 1)] == ["no", "yes"]
+
     def test_moralize(self):
         self.network.add_edges_from([(("D", 0), ("G", 0)), (("I", 0), ("G", 0))])
         moral_graph = self.network.moralize()
