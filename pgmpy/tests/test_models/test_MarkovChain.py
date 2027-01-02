@@ -255,18 +255,17 @@ class TestMarkovChain:
         probabilities = model.prob_from_sample([State("a", 1), State("b", 0)])
         assert list(probabilities) == [1] * 50 + [0] * 50
 
-    def test_is_stationarity_success(self):
-        model = MC(["intel", "diff"], [2, 3])
-        model.set_start_state([State("intel", 0), State("diff", 2)])
-        intel_tm = {0: {0: 0.25, 1: 0.75}, 1: {0: 0.5, 1: 0.5}}
-        model.add_transition_model("intel", intel_tm)
-        diff_tm = {
-            0: {0: 0.1, 1: 0.5, 2: 0.4},
-            1: {0: 0.2, 1: 0.2, 2: 0.6},
-            2: {0: 0.7, 1: 0.15, 2: 0.15},
-        }
-        model.add_transition_model("diff", diff_tm)
-        assert model.is_stationarity
+    def test_is_stationarity_given_sample(self):
+        model = MC(["a"], [2])
+        model.add_transition_model("a", {0: {1: 0.75, 0: 0.25}, 1: {1: 0.75, 0: 0.25}})
+        sample = DataFrame({"a": [1, 1, 0, 1]}, index=[10, 11, 12, 13])
+
+        with patch.object(model, "sample", side_effect=AssertionError("Unexpected resampling")):
+            assert model.is_stationarity(sample=sample)
+            assert not model.is_stationarity(sample=sample.assign(a=1))
+            assert model.is_stationarity(sample=[State("a", value) for value in sample["a"]])
+            with pytest.raises(ValueError, match="at least one observation"):
+                model.is_stationarity(sample=sample.iloc[:0])
 
     def test_is_stationarity_failure(self):
         model = MC(["intel", "diff"], [2, 3])
@@ -279,7 +278,9 @@ class TestMarkovChain:
             2: {0: 0.7, 1: 0.15, 2: 0.15},
         }
         model.add_transition_model("diff", diff_tm)
-        assert not model.is_stationarity(0.0002, None)
+        with patch.object(model, "sample", return_value=DataFrame({"intel": [0, 0, 1, 1, 1], "diff": [2] * 5})) as draw:
+            assert not model.is_stationarity()
+            draw.assert_called_once()
 
     @patch.object(sys.modules["pgmpy.models.MarkovChain"], "sample_discrete")
     def test_generate_sample(self, sample_discrete):
