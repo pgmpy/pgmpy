@@ -434,23 +434,24 @@ class MarkovChain:
                 self.state[j] = State(var, next_st)
             yield self.state[:]
 
-    def is_stationarity(self, tolerance=0.2, sample=None):
+    def is_stationarity(self, tolerance: float = 0.2, sample: DataFrame | list[State] | None = None) -> bool:
         """
-        Checks if the given markov chain is stationary and checks the steady state
-        probability values for the state are consistent.
+        Check whether observed state frequencies are within tolerance of the
+        stationary probabilities for each variable.
 
         Parameters
         ----------
         tolerance: float
-            represents the diff between actual steady state value and the computed value
-        sample: [State(i,j)]
-            represents the list of state which the markov chain has sampled
+            Maximum absolute difference allowed between each observed frequency
+            and its stationary probability.
+        sample: pandas.DataFrame or list of State, optional
+            Observations returned by `sample` or a list of variable-state pairs.
+            If omitted, generate 10,000 observations from a random initial state.
 
         Returns
         -------
-        Boolean:
-            True, if the markov chain converges to steady state distribution within the tolerance
-            False, if the markov chain does not converge to steady state distribution within tolerance
+        bool
+            True if all state frequencies are within the specified tolerance.
 
         Examples
         --------
@@ -469,28 +470,30 @@ class MarkovChain:
         >>> model.is_stationarity()
         True
         """
-        keys = self.transition_models.keys()
-        return_val = True
-        for k in keys:
-            # convert dict to numpy matrix
-            transition_mat = np.array(
-                [np.array(list(self.transition_models[k][i].values())) for i in self.transition_models[k].keys()],
-                dtype=float,
-            )
+        if isinstance(sample, list):
+            observations = defaultdict(list)
+            for variable, state in sample:
+                observations[variable].append(state)
+            sample = DataFrame(observations)
+        if sample is not None and sample.empty:
+            raise ValueError("sample must contain at least one observation.")
+
+        if sample is None and self.transition_models:
+            sample = self.sample(self.random_state(), size=10000)
+
+        for variable, transitions in self.transition_models.items():
+            states = range(self.cardinalities[variable])
+            transition_mat = np.array([[transitions[i].get(j, 0) for j in states] for i in states], dtype=float)
             S, U = eig(transition_mat.T)
             stationary = np.array(U[:, np.where(np.abs(S - 1.0) < 1e-8)[0][0]].flat)
             stationary = (stationary / np.sum(stationary)).real
 
-            probabilities = []
-            window_size = 10000 if sample is None else len(sample)
-            for i in range(0, transition_mat.shape[0]):
-                probabilities.extend(self.prob_from_sample([State(k, i)], window_size=window_size))
-            if any(np.abs(i) > tolerance for i in np.subtract(probabilities, stationary)):
-                return_val = return_val and False
-            else:
-                return_val = return_val and True
+            counts = sample[variable].value_counts().reindex(states, fill_value=0)
+            probabilities = counts.to_numpy() / len(sample)
+            if np.any(np.abs(probabilities - stationary) > tolerance):
+                return False
 
-        return return_val
+        return True
 
     def random_state(self):
         """
