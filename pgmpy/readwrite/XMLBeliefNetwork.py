@@ -237,7 +237,19 @@ class XBNReader(BaseReader):
             cpd = values["DPIS"]
             evidence_card = values["CARDINALITY"] if "CARDINALITY" in values else []
             states = self.variables[var]["STATES"]
-            cpd = TabularCPD(var, len(states), cpd, evidence=evidence, evidence_card=evidence_card)
+            cpd_state_names = {
+                name: self.variables[name]["STATES"] for name in [var, *evidence]
+            }
+            if not all(cpd_state_names.values()):
+                cpd_state_names = None
+            cpd = TabularCPD(
+                var,
+                len(states),
+                cpd,
+                evidence=evidence,
+                evidence_card=evidence_card,
+                state_names=cpd_state_names,
+            )
             tabular_cpds.append(cpd)
 
         model.add_cpds(*tabular_cpds)
